@@ -70,6 +70,7 @@ RESET = "\033[0m"
 
 RESUME_POINTS = [
     "preprocess",      # Step 1
+    "meaning-lock",    # Step 1.5
     "strategy",        # Step 2
     "content-gen",     # Step 3
     "content-qa",      # Step 4
@@ -285,6 +286,27 @@ def step1_preprocess(dry_run=False, force=False):
     all_ok = check_all_passed(results)
     if not all_ok:
         warn("Some preprocessing steps had issues (non-fatal, continuing)")
+    return True, elapsed
+
+
+def step1b_meaning_lock(dry_run=False, force=False):
+    step_header("1.5", "Lock verse meaning (4-expert interpretation panel)")
+    cmd = ["python3", str(SCRIPTS_DIR / "lock_verse_meaning.py")]
+    if _chapter and _verse:
+        cmd += ["--chapter", str(_chapter), "--verse", str(_verse)]
+
+    if dry_run:
+        info(f"[dry-run] Lock meaning: {' '.join(cmd)}")
+        return True, 0
+
+    t0 = time.time()
+    success, elapsed, _ = run_cmd(cmd, "Lock verse meaning")
+    if not success:
+        if force:
+            warn("Meaning lock failed but --force is set, continuing without locked meaning")
+            return True, elapsed
+        fail("Meaning lock failed. Fix or use --force to skip.")
+        return False, elapsed
     return True, elapsed
 
 
@@ -900,6 +922,7 @@ def step7c_summary(dry_run=False, force=False):
 
 STEPS = [
     ("preprocess",     step1_preprocess),
+    ("meaning-lock",   step1b_meaning_lock),
     ("strategy",       step2_strategy),
     ("content-gen",    step3_content_gen),
     ("content-qa",     step4_content_qa),

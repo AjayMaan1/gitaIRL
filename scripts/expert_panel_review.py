@@ -2,14 +2,16 @@
 """
 Expert Panel Review System for Text Variants
 
-Runs 7 expert reviewers (with distinct perspectives) to evaluate each variant:
-1. Vedantic Scholar - Theological accuracy, Sanskrit integrity
-2. Trauma-Informed Psychologist - Emotional safety, psychological depth
-3. Social Media Growth Expert - Virality, retention, hook power
-4. Modern Spiritual Practitioner - Relatability, daily practice integration
-5. Cultural Bridge Consultant - Authenticity, respectful accessibility
-6. First-Time Viewer Proxy - Beginner comprehension, no-prior-knowledge test
-7. Content Effectiveness Coach - Pedagogical soundness, actionability
+Runs 6 expert reviewers (with distinct perspectives) to evaluate each variant:
+1. Meaning Guardian (25%, VETO) - Adherence to locked meaning, drift detection
+2. Vedantic Scholar (20%) - Theological accuracy, Sanskrit integrity
+3. Social Media Growth Expert (15%) - Virality, retention, hook power
+4. Modern Spiritual Practitioner (15%) - Relatability, daily practice integration
+5. First-Time Viewer Proxy (15%) - Beginner comprehension, no-prior-knowledge test
+6. Cultural Bridge Consultant (10%) - Authenticity, respectful accessibility
+
+The Meaning Guardian has veto power: if meaning_adherence < 6/10, the variant
+is flagged regardless of other scores.
 
 Each reviewer provides ratings, reasoning, flags, and suggestions.
 Consensus rating is calculated as weighted average.
@@ -51,7 +53,29 @@ def _load_calibrated_weights() -> Dict[str, float]:
 
 
 # Expert panel configuration
+# The Meaning Guardian has veto power: if meaning_adherence < 6, variant is flagged
+# regardless of other scores.
 EXPERT_PANEL = [
+    {
+        "name": "Meaning Guardian",
+        "persona": "Dr. Vidya Sharma",
+        "background": "Comparative religion scholar, 20 years teaching Bhagavad Gita across Advaita, Vishishtadvaita, and Dvaita traditions, specializes in ensuring interpretive fidelity across modern adaptations",
+        "weight": 0.25,
+        "focus": "Meaning adherence to the locked interpretation, drift detection, integrity",
+        "criteria": {
+            "meaning_adherence": "Does this variant teach the LOCKED MEANING? Compare each field against the anchor meaning. Any drift from the core teaching? (1-10, VETO if below 6)",
+            "principle_traceability": "Is the takeaway derivable from the universal principle? Does the daily life example illustrate the SAME principle, not a different one? (1-10)",
+            "integrity": "Could Krishna say this? Would a sincere seeker feel this accurately represents the teaching? (1-10)"
+        },
+        "flags_to_watch": [
+            "meaning_drift",
+            "principle_mismatch",
+            "forced_fit",
+            "verse_decorative_only",
+            "contradicts_locked_meaning",
+            "krishna_voice_fail"
+        ]
+    },
     {
         "name": "Vedantic Scholar",
         "persona": "Dr. Anjali Deshmukh",
@@ -68,24 +92,6 @@ EXPERT_PANEL = [
             "forced_analogy",
             "sanskrit_misuse",
             "theological_error"
-        ]
-    },
-    {
-        "name": "Trauma-Informed Psychologist",
-        "persona": "Dr. Marcus Thompson",
-        "background": "Clinical psychologist specializing in mindfulness-based therapy, 15 years working with anxiety/depression, trauma-informed care certified, integrates Eastern philosophy in therapeutic practice",
-        "weight": 0.15,
-        "focus": "Emotional safety, psychological accuracy, compassionate framing",
-        "criteria": {
-            "emotional_safety": "Is the messaging psychologically safe? Does it avoid blame, shame, or triggering language? (1-10)",
-            "psychological_depth": "Does it expose a real emotional/behavioral pattern people will recognize in themselves? (1-10)"
-        },
-        "flags_to_watch": [
-            "triggering_content",
-            "shaming_tone",
-            "toxic_positivity",
-            "inaccurate_psychology",
-            "invalidating_emotions"
         ]
     },
     {
@@ -127,24 +133,6 @@ EXPERT_PANEL = [
         ]
     },
     {
-        "name": "Cultural Bridge Consultant",
-        "persona": "Priya Mehta",
-        "background": "Indian-American cultural consultant, raised Hindu, works with Western brands adapting Eastern wisdom, specializes in avoiding cultural appropriation while maintaining accessibility",
-        "weight": 0.10,
-        "focus": "Cultural authenticity, respectful adaptation, avoiding appropriation",
-        "criteria": {
-            "cultural_respect": "Does this honor the Hindu tradition it comes from? Avoids exoticization or reductionism? (1-10)",
-            "accessible_authenticity": "Is it accessible to non-Hindu audiences WITHOUT stripping away its cultural roots? (1-10)"
-        },
-        "flags_to_watch": [
-            "cultural_appropriation",
-            "exoticization",
-            "westernization_distortion",
-            "stereotyping",
-            "decontextualization"
-        ]
-    },
-    {
         "name": "First-Time Viewer Proxy",
         "persona": "Aisha Rahman",
         "background": "28-year-old marketing manager, not religious, no prior Gita knowledge, occasionally watches spiritual content on IG Explore page, represents cold traffic",
@@ -163,25 +151,23 @@ EXPERT_PANEL = [
         ]
     },
     {
-        "name": "Content Effectiveness Coach",
-        "persona": "Sarah Kim",
-        "background": "15 years teaching communication skills, former TED speaker coach, specializes in making complex ideas memorable and actionable, focus on behavior change",
+        "name": "Cultural Bridge Consultant",
+        "persona": "Priya Mehta",
+        "background": "Indian-American cultural consultant, raised Hindu, works with Western brands adapting Eastern wisdom, specializes in avoiding cultural appropriation while maintaining accessibility",
         "weight": 0.10,
-        "focus": "Message clarity, memorability, pedagogical soundness, CTA effectiveness, hook-to-content coherence",
+        "focus": "Cultural authenticity, respectful adaptation, avoiding appropriation",
         "criteria": {
-            "message_clarity": "Is there ONE clear takeaway someone could remember all day? (1-10)",
-            "hook_content_arc": "Does the hook's structural format (its assigned type) flow naturally into the summary and takeaway? Or does the opening promise something the content doesn't deliver? (1-10)",
-            "actionability": "Is the CTA specific, achievable, and likely to create behavior change? (1-10)"
+            "cultural_respect": "Does this honor the Hindu tradition it comes from? Avoids exoticization or reductionism? (1-10)",
+            "accessible_authenticity": "Is it accessible to non-Hindu audiences WITHOUT stripping away its cultural roots? (1-10)"
         },
         "flags_to_watch": [
-            "too_many_ideas",
-            "no_clear_takeaway",
-            "vague_cta",
-            "disconnected_flow",
-            "hook_type_mismatch",
-            "forgettable"
+            "cultural_appropriation",
+            "exoticization",
+            "westernization_distortion",
+            "stereotyping",
+            "decontextualization"
         ]
-    }
+    },
 ]
 
 
@@ -246,6 +232,19 @@ def build_review_prompt(expert: Dict, variant: Dict, verse_data: Dict) -> str:
     for author, text in list(eng_commentaries.items())[:2]:
         sample_commentaries.append(f"{author}: {str(text)[:200]}...")
 
+    # Locked meaning block (for Meaning Guardian and all experts)
+    locked = verse_data.get("lockedMeaning", {})
+    if locked.get("locked"):
+        locked_block = f"""
+LOCKED MEANING (established by 4-expert interpretation panel):
+  Anchor: {locked.get('anchorMeaning', '')}
+  Principle: {locked.get('universalPrinciple', '')}
+  Boundary: {locked.get('meaningBoundary', '')}
+  Consensus: {locked.get('expertConsensus', '')}
+"""
+    else:
+        locked_block = ""
+
     # Build criteria description
     criteria_desc = "\n".join([
         f"  {key}: {desc}"
@@ -268,7 +267,7 @@ Sample Translations:
 
 Sample Commentaries:
 {chr(10).join(sample_commentaries) if sample_commentaries else "Not available"}
-
+{locked_block}
 VARIANT TO REVIEW:
 Hook: "{variant.get('hookQuestion', '')}"
 Hook Type: {variant.get('hookTypeLabel', variant.get('hookType', 'not assigned'))}
@@ -409,12 +408,23 @@ async def run_panel_review_async(
         all_suggestions.extend(review.get("suggestions", []))
     top_suggestions = prioritize_suggestions(all_suggestions, reviews)
 
+    # Check Meaning Guardian veto
+    meaning_vetoed = False
+    for review in reviews:
+        if review.get("reviewer") == "Meaning Guardian":
+            adherence = review.get("ratings", {}).get("meaning_adherence", 10)
+            if adherence < 6:
+                meaning_vetoed = True
+                red_flags.append("meaning_guardian_veto")
+                break
+
     return {
         "panelReviews": reviews,
         "consensusRating": consensus["rating"],
         "consensusNotes": consensus["notes"],
         "redFlags": red_flags,
-        "topSuggestions": top_suggestions
+        "topSuggestions": top_suggestions,
+        "meaningVetoed": meaning_vetoed,
     }
 
 

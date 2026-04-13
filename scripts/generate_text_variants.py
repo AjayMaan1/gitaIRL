@@ -78,24 +78,25 @@ The goal is insight: "I never thought about it that way."
 DEFAULT_STRATEGY = "mirror"  # Fallback if activeStrategy not set
 
 # Content angle definitions - OPTIMIZED DEFAULT (6 variants for 1-2 final versions)
+# Each angle is an emotional ENTRY POINT to the same locked meaning, not a different teaching.
 ANGLE_DISTRIBUTION = [
-    ("Career/Professional", "workplace", 1),
-    ("Relationships", "personal", 1),
-    ("Self-Awareness", "existential", 1),
-    ("Modern Life", "contemporary", 1),
-    ("Psychology", "clinical", 1),
-    ("Short-Form", "viral", 1),
+    ("Career/Professional", "agency: you have control over your effort", 1),
+    ("Relationships", "connection: what this means for how you relate", 1),
+    ("Self-Awareness", "recognition: the realization moment", 1),
+    ("Modern Life", "integration: the Tuesday morning version", 1),
+    ("Psychology", "clarity: why your mind works this way", 1),
+    ("Short-Form", "impact: the sharpest possible version", 1),
 ]  # = 6 variants
 
 # Full distribution for --full-mode (12 variants for 4-6 final versions)
 ANGLE_DISTRIBUTION_FULL = [
-    ("Career/Professional", "workplace", 2),
-    ("Relationships", "personal", 2),
-    ("Self-Awareness", "existential", 2),
-    ("Modern Life", "contemporary", 2),
-    ("Psychology", "clinical", 2),
-    ("Philosophical", "cosmic", 1),
-    ("Short-Form", "viral", 1),
+    ("Career/Professional", "agency: you have control over your effort", 2),
+    ("Relationships", "connection: what this means for how you relate", 2),
+    ("Self-Awareness", "recognition: the realization moment", 2),
+    ("Modern Life", "integration: the Tuesday morning version", 2),
+    ("Psychology", "clarity: why your mind works this way", 2),
+    ("Philosophical", "depth: the cosmic dimension", 1),
+    ("Short-Form", "impact: the sharpest possible version", 1),
 ]  # = 12 variants
 
 
@@ -261,6 +262,22 @@ def create_variant(
     strategy_info = STRATEGY_PROMPTS.get(active_strategy, STRATEGY_PROMPTS[DEFAULT_STRATEGY])
     strategy_block = strategy_info["tone_instruction"]
 
+    # Build locked meaning constraint block (if available)
+    locked_meaning = verse_data.get("lockedMeaning", {})
+    if locked_meaning.get("locked"):
+        meaning_block = f"""
+**LOCKED MEANING (DO NOT CONTRADICT):**
+Anchor: {locked_meaning.get('anchorMeaning', '')}
+Principle: {locked_meaning.get('universalPrinciple', '')}
+Boundary: {locked_meaning.get('meaningBoundary', '')}
+
+Your variant MUST teach this same meaning. The angle changes WHO you are speaking to
+and which emotional door you open, not WHAT you are teaching. Every field must be
+traceable to the anchor meaning above.
+"""
+    else:
+        meaning_block = ""
+
     generation_prompt = f"""Generate a Gita reel text variant for this verse:
 
 **Verse:** {verse_id}
@@ -273,8 +290,8 @@ def create_variant(
 
 **Sample Translations:**
 {chr(10).join(sample_translations)}
-
-**Angle:** {angle} (approach: {approach}, variant {variant_index + 1})
+{meaning_block}
+**Angle:** {angle} (emotional entry: {approach}, variant {variant_index + 1})
 
 {strategy_block}
 
@@ -292,6 +309,7 @@ Generate content for a 9:16 vertical reel with these fields:
 2. **overallSummary** (2-3 sentences, STRICT 35-50 word limit)
    - This text appears word-by-word on screen at 3.5 words/second
    - Over 50 words = the English slide alone exceeds 15 seconds
+   - Must directly express the anchor meaning in this angle's language
    - Deliver ONLY the verse teaching: what the speaker says and what it means
    - Do NOT include life examples, philosophical extensions, or lists of analogies
    - Life examples belong in dailyLifeExample. Philosophy belongs in takeaway.
@@ -299,11 +317,13 @@ Generate content for a 9:16 vertical reel with these fields:
    - If the verse has multiple ideas, pick the ONE most powerful
 
 3. **takeaway** (1-2 bold sentences that land with impact)
+   - Must be derivable from the universal principle
    - Actionable or deeply reflective
    - Something memorable for the day
    - Better to be clear than compressed
 
 4. **dailyLifeExample** (2-3 sentences, STRICT 35-50 word limit, {angle} focus, be vivid and specific)
+   - Must illustrate the same principle as the anchor meaning, not a different one
    - This text may appear word-by-word on screen at 3.5 words/second
    - Over 50 words = the dailyLife slide alone exceeds 15 seconds
    - Hyper-specific modern scenario

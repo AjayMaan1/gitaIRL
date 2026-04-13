@@ -721,6 +721,108 @@ def print_side_by_side(versions: dict):
                 print(f"    {vlabel} ({wc}w, {cc}c): {val}")
 
 
+# ── Integrity Checks (meaning-first framework) ───────────────────────────
+
+def check_meaning_integrity(version, data: dict, verse_data: dict) -> tuple:
+    """
+    Run 3 integrity checks against the locked meaning:
+    1. Krishna Voice Test: would Krishna say this?
+    2. Gita-Dependent Test: does the point need the verse?
+    3. Seeker Trust Test: would a sincere seeker feel misled?
+
+    These are Claude calls, so they add ~10-15s per version.
+    Returns (issues, warnings).
+    """
+    import subprocess
+
+    locked = verse_data.get("lockedMeaning", {})
+    if not locked.get("locked"):
+        return [], []
+
+    issues = []
+    warnings = []
+    vlabel = version if isinstance(version, str) else f"v{version}"
+
+    hook = data.get("hookQuestion", "")
+    summary = data.get("overallSummary", "")
+    takeaway = data.get("takeaway", "")
+    example = data.get("dailyLifeExample", "")
+    apply = data.get("applyToday", "")
+
+    prompt = f"""You are an integrity checker for Bhagavad Gita content. Evaluate this reel variant against 3 tests.
+
+LOCKED MEANING:
+  Anchor: {locked.get('anchorMeaning', '')}
+  Principle: {locked.get('universalPrinciple', '')}
+  Boundary: {locked.get('meaningBoundary', '')}
+
+VARIANT:
+  Hook: "{hook}"
+  Summary: "{summary}"
+  Takeaway: "{takeaway}"
+  Daily Life: "{example}"
+  Apply Today: "{apply}"
+
+Score each test 1-10:
+
+1. **krishna_voice**: If Krishna spoke this variant's teaching aloud, would it sound like him? Does it preserve the gravitas, compassion, and directness of the Gita's voice? (Low = feels like a self-help influencer, not Krishna)
+
+2. **gita_dependent**: Does the point genuinely NEED this verse? If you removed all Gita references, would the content collapse, or would it stand alone as generic advice? (High = verse is foundational; Low = verse is decorative)
+
+3. **seeker_trust**: Would a sincere spiritual seeker feel this accurately represents the teaching? Or would they sense a stretch, oversimplification, or distortion? (High = faithful; Low = feels like a reach)
+
+Return ONLY valid JSON:
+{{
+  "krishna_voice": 8,
+  "gita_dependent": 7,
+  "seeker_trust": 9,
+  "concern": "brief note if any score is below 6, otherwise empty string"
+}}"""
+
+    try:
+        result = subprocess.run(
+            ["claude", "-p", prompt],
+            capture_output=True, text=True, timeout=60,
+        )
+        if result.returncode != 0:
+            warnings.append(f"{vlabel}: integrity check failed (claude error)")
+            return issues, warnings
+
+        text = result.stdout.strip()
+        if "```json" in text:
+            text = text.split("```json")[1].split("```")[0].strip()
+        elif "```" in text:
+            text = text.split("```")[1].split("```")[0].strip()
+
+        scores = json.loads(text)
+
+        krishna = scores.get("krishna_voice", 10)
+        gita_dep = scores.get("gita_dependent", 10)
+        seeker = scores.get("seeker_trust", 10)
+        concern = scores.get("concern", "")
+
+        # Hard fail if any < 5
+        if krishna < 5:
+            issues.append(f"{vlabel}: INTEGRITY FAIL — Krishna voice ({krishna}/10): {concern}")
+        elif krishna < 7:
+            warnings.append(f"{vlabel}: Krishna voice borderline ({krishna}/10)")
+
+        if gita_dep < 5:
+            issues.append(f"{vlabel}: INTEGRITY FAIL — verse is decorative ({gita_dep}/10): {concern}")
+        elif gita_dep < 7:
+            warnings.append(f"{vlabel}: Gita dependence borderline ({gita_dep}/10)")
+
+        if seeker < 5:
+            issues.append(f"{vlabel}: INTEGRITY FAIL — seeker trust ({seeker}/10): {concern}")
+        elif seeker < 7:
+            warnings.append(f"{vlabel}: seeker trust borderline ({seeker}/10)")
+
+    except (json.JSONDecodeError, subprocess.TimeoutExpired) as e:
+        warnings.append(f"{vlabel}: integrity check parse error ({e})")
+
+    return issues, warnings
+
+
 # ── Main ───────────────────────────────────────────────────────────────────
 
 def main():
@@ -785,7 +887,24 @@ def main():
             verse_ref = f"BG {first.get('chapter', '?')}.{first.get('verse', '?')}"
         source_label = f"{verse_ref} — {date_str} — {len(versions)} versions"
 
+    # Load verse data for integrity checks
+    verse_data = {}
+    if use_angles and chapter is not None and verse_num is not None:
+        verse_file = verse_dir(chapter, verse_num) / "gita_verse.json"
+        if verse_file.exists():
+            with open(verse_file) as f:
+                verse_data = json.load(f)
+    elif not use_angles:
+        latest = PROJECT_ROOT / "output" / "latest_gita_verse.json"
+        if latest.exists():
+            with open(latest) as f:
+                verse_data = json.load(f)
+
+    has_locked_meaning = verse_data.get("lockedMeaning", {}).get("locked", False)
+
     print(f"[CONTENT QA] {source_label}")
+    if has_locked_meaning:
+        print(f"  Locked meaning: {verse_data['lockedMeaning'].get('universalPrinciple', '(none)')}")
     print("=" * 65)
 
     all_issues = []
@@ -827,6 +946,12 @@ def main():
         i, w = check_hook_type_match(v, data)
         all_issues.extend(i)
         all_warnings.extend(w)
+
+        # 7. Meaning integrity checks (only if locked meaning exists)
+        if has_locked_meaning:
+            i, w = check_meaning_integrity(v, data, verse_data)
+            all_issues.extend(i)
+            all_warnings.extend(w)
 
         # Print per-version/angle status
         prefix = f"v{v} " if isinstance(v, int) else f"{v} "

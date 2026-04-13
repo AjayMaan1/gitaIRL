@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-Field-Level Prose & Meaning Review Panel
+Field-Level 3-Pass Compression Review
 
-3-expert panel that scores each non-hook text field INDIVIDUALLY:
-  1. Precision Editor (35%) — Word economy, tightening, redundancy removal
-  2. Voice Specialist (30%) — Tone, conversational voice, audience fit
-  3. Meaning Guardian (35%) — Doctrinal accuracy, meaning preservation per field
+3 sequential passes that tighten each non-hook text field:
+  Pass 1 — The Surgeon (structural): Kill throat-clearing, one sentence one idea,
+           flag fields exceeding word budgets
+  Pass 2 — The Poet (language): Verb-up weak sentences, replace passive voice,
+           cut filler words, upgrade word density
+  Pass 3 — The Reader (coherence): Read as newcomer, check emotional entry connects
+           to application, verify meaning adherence to locked meaning after rewrites
 
-Unlike the holistic 7-expert panel (expert_panel_review.py), this panel:
-  - Runs only on SELECTED angles (2-4, not all 6-12 variants)
-  - Scores each field separately: overallSummary, takeaway, dailyLifeExample, applyToday
-  - Provides per-field rewrites when quality is below threshold
-  - Auto-applies rewrites with --fix (only if Meaning Guardian confirms meaning preserved)
+Each pass builds on the previous pass's output. Rewrites are only applied if all
+three passes confirm meaning is preserved.
 
 Usage:
     python3 scripts/field_level_review.py                # review selected angles
@@ -43,6 +43,15 @@ OUTPUT_DIR = PROJECT_ROOT / "output"
 
 REVIEWED_FIELDS = ["overallSummary", "takeaway", "dailyLifeExample", "applyToday"]
 
+# Word budgets tuned for reel timing (3.5 words/second reading pace)
+FIELD_WORD_BUDGETS = {
+    "hookQuestion": (6, 18),     # 3s display, <80 chars
+    "overallSummary": (35, 55),  # hard 55w ceiling
+    "takeaway": (8, 25),         # tightened from 8-30
+    "dailyLifeExample": (25, 50),  # tightened from 25-65
+    "applyToday": (8, 14),       # unchanged
+}
+
 # ── ANSI colors ──────────────────────────────────────────────────────────────
 
 GREEN = "\033[92m"
@@ -53,194 +62,84 @@ BOLD = "\033[1m"
 DIM = "\033[2m"
 RESET = "\033[0m"
 
-# ── Expert panel configuration ───────────────────────────────────────────────
+# ── 3-Pass Compression Configuration ────────────────────────────────────────
 
-FIELD_LEVEL_PANEL = [
+COMPRESSION_PASSES = [
     {
-        "name": "Precision Editor",
-        "persona": "Kavitha Rao",
-        "background": (
-            "20 years as a copy editor at The Hindu and Indian Express, "
-            "specializes in distilling complex ideas into minimal prose. "
-            "Former subtitle editor for documentary films: trained to make "
-            "every word earn its place on screen. Published style guide on "
-            "writing for mobile-first audiences."
+        "name": "The Surgeon",
+        "pass_number": 1,
+        "focus": "Structural tightening",
+        "directive": (
+            "You are a structural editor. Your job is to cut without mercy, "
+            "but never cut meaning. One sentence, one idea. Every word must "
+            "earn its place on a 1080x1920 reel slide."
         ),
-        "weight": 0.35,
-        "focus": "Word economy, redundancy elimination, tightening without losing meaning",
-        "field_criteria": {
-            "overallSummary": {
-                "word_economy": (
-                    "Is every word necessary? Could the same meaning be expressed "
-                    "in fewer words without losing clarity or nuance? (1-10)"
-                ),
-                "sentence_flow": (
-                    "Do the sentences read naturally aloud at reel pace (3-4 words/second)? "
-                    "Any tongue-twisters or awkward constructions? (1-10)"
-                ),
-            },
-            "takeaway": {
-                "punch": (
-                    "Does this land as a memorable one-liner? Could someone recall "
-                    "this at the end of the day? (1-10)"
-                ),
-                "word_economy": (
-                    "Any filler words? Is it tight enough to feel like a mic drop? (1-10)"
-                ),
-            },
-            "dailyLifeExample": {
-                "specificity": (
-                    "Is the scenario hyper-specific (named situation, sensory details) "
-                    "or generic (could apply to anything)? (1-10)"
-                ),
-                "word_economy": (
-                    "Does it paint the scene efficiently? No wasted sentences? (1-10)"
-                ),
-            },
-            "applyToday": {
-                "clarity": (
-                    "Is the action crystal clear? Could someone start doing this "
-                    "in the next 60 seconds? (1-10)"
-                ),
-                "verb_strength": (
-                    "Does it start with a strong, specific verb? Not 'Try to' or "
-                    "'Think about' but 'Notice' or 'Write down'? (1-10)"
-                ),
-            },
-        },
-        "flags_to_watch": [
-            "filler_words",
-            "redundant_phrase",
+        "operations": [
+            "Kill throat-clearing: 'It is important to note...', 'In other words...', "
+            "'This essentially means...', 'What this really tells us is...'",
+            "One sentence, one idea. Split compound sentences.",
+            "Flag fields exceeding word budgets.",
+            "Remove redundant restatements (same idea said twice in different words).",
+            "Cut setup sentences that delay the point.",
+        ],
+        "flags_to_catch": [
+            "throat_clearing",
+            "redundant_restatement",
+            "exceeds_word_budget",
+            "compound_sentence_overload",
+            "setup_before_point",
+        ],
+    },
+    {
+        "name": "The Poet",
+        "pass_number": 2,
+        "focus": "Language quality",
+        "directive": (
+            "You are a language sharpener. The structure is already clean from Pass 1. "
+            "Now make every verb punch, every phrase land. Upgrade weak language "
+            "without changing meaning."
+        ),
+        "operations": [
+            "Verb-up weak sentences: 'There is a need for detachment' > 'Detach.'",
+            "Replace passive voice with active: 'was given' > 'received'",
+            "Cut filler words: 'just', 'things', 'something', 'really', 'actually', "
+            "'basically', 'very', 'quite', 'simply'",
+            "Upgrade word density: replace vague nouns with specific ones.",
+            "Ensure no hyphens or dashes anywhere. Use commas, periods, or restructure.",
+        ],
+        "flags_to_catch": [
             "passive_voice",
-            "abstract_when_concrete_possible",
-            "wall_of_text",
-            "weak_verb_opening",
+            "filler_words",
+            "weak_verb",
+            "vague_noun",
+            "hyphen_or_dash",
         ],
     },
     {
-        "name": "Voice Specialist",
-        "persona": "Nikhil Desai",
-        "background": (
-            "12 years writing for wellness and spiritual Instagram accounts "
-            "(3M+ followers managed). Former copywriter at a Mumbai ad agency. "
-            "Specialist in conversational prose that feels like a wise friend, "
-            "not a lecture. Writes for 20-35 year old English-speaking audience "
-            "and global spiritual seekers."
+        "name": "The Reader",
+        "pass_number": 3,
+        "focus": "Coherence and meaning adherence",
+        "directive": (
+            "You are a first-time viewer who just saw this reel. Read through "
+            "all fields as one continuous experience. Check that the arc makes sense, "
+            "that meaning survived the previous two passes, and that a newcomer "
+            "would understand and feel moved."
         ),
-        "weight": 0.30,
-        "focus": "Tonal consistency, conversational voice, audience fit, emotional resonance",
-        "field_criteria": {
-            "overallSummary": {
-                "tone_fit": (
-                    "Does this sound like a wise friend explaining, not a textbook? "
-                    "No lecturing, no preaching, no 'this verse teaches'? (1-10)"
-                ),
-                "emotional_landing": (
-                    "Does the reader feel something after reading this, or is it "
-                    "purely informational? (1-10)"
-                ),
-            },
-            "takeaway": {
-                "emotional_weight": (
-                    "Does this hit emotionally? Does it feel like a truth the reader "
-                    "already knew but hadn't named? (1-10)"
-                ),
-                "voice_consistency": (
-                    "Is the voice consistent with the hook and summary? Or does it "
-                    "suddenly shift tone? (1-10)"
-                ),
-            },
-            "dailyLifeExample": {
-                "immersion": (
-                    "Can the reader SEE themselves in this scene? Does it trigger "
-                    "'that's me' recognition? (1-10)"
-                ),
-                "modern_voice": (
-                    "Does it sound like a real person's experience, not a constructed "
-                    "parable? No 'Imagine a person who...' framing? (1-10)"
-                ),
-            },
-            "applyToday": {
-                "motivational_pull": (
-                    "Does this make the reader actually want to do it? Not should, "
-                    "but want? (1-10)"
-                ),
-                "tone_fit": (
-                    "Does the CTA feel like the natural conclusion of the reel, "
-                    "not a jarring add-on? (1-10)"
-                ),
-            },
-        },
-        "flags_to_watch": [
-            "preachy_tone",
-            "textbook_voice",
-            "tone_shift_between_fields",
-            "generic_scenario",
-            "motivational_poster_cliche",
-            "disconnected_cta",
+        "operations": [
+            "Read as newcomer: where does clarity break? What confused you?",
+            "Check: does the hook's emotional entry connect through to the application?",
+            "Check: do all fields feel like one arc, not disconnected slides?",
+            "Check: meaning adherence to locked meaning after rewrites from Pass 1 and 2.",
+            "Check: would a sincere seeker feel this accurately represents the teaching?",
+            "If any rewrite from Pass 1/2 broke meaning, flag it and restore.",
         ],
-    },
-    {
-        "name": "Meaning Guardian",
-        "persona": "Dr. Raghunath Sharma",
-        "background": (
-            "30 years teaching Bhagavad Gita at Chinmaya Mission, authored "
-            "6 books on Vedantic philosophy in modern context. Fluent in Sanskrit. "
-            "Specializes in verifying that simplified explanations preserve the "
-            "verse's actual teaching without distortion. Reviews content for "
-            "3 major Hindu spiritual channels."
-        ),
-        "weight": 0.35,
-        "focus": "Meaning preservation across each field, no distortion for brevity, doctrinal accuracy",
-        "field_criteria": {
-            "overallSummary": {
-                "meaning_preserved": (
-                    "Does this accurately convey the verse's core teaching? Nothing "
-                    "added that the verse doesn't say, nothing essential removed? (1-10)"
-                ),
-                "no_distortion": (
-                    "Has brevity caused any distortion? Did the simplification change "
-                    "the meaning or create a false teaching? (1-10)"
-                ),
-            },
-            "takeaway": {
-                "doctrinally_sound": (
-                    "Is the takeaway something the verse actually supports? Or is it "
-                    "a tangential self-help message loosely inspired by the verse? (1-10)"
-                ),
-                "meaning_preserved": (
-                    "If someone only read the takeaway and nothing else, would they "
-                    "get the right message from this verse? (1-10)"
-                ),
-            },
-            "dailyLifeExample": {
-                "analogy_accuracy": (
-                    "Does the modern scenario accurately mirror the verse's teaching? "
-                    "Or does it stretch the analogy to the point of distortion? (1-10)"
-                ),
-                "no_false_equivalence": (
-                    "Is the example honest to what the verse says, or does it force-fit "
-                    "a modern situation that doesn't quite match? (1-10)"
-                ),
-            },
-            "applyToday": {
-                "grounded_in_verse": (
-                    "Does this action flow from the verse's actual teaching? Or could "
-                    "it be attached to any spiritual quote? (1-10)"
-                ),
-                "meaning_preserved": (
-                    "If someone does this action, are they practicing what the verse "
-                    "teaches? (1-10)"
-                ),
-            },
-        },
-        "flags_to_watch": [
-            "meaning_distorted_by_brevity",
-            "false_teaching",
-            "forced_analogy",
-            "verse_says_X_but_content_says_Y",
-            "generic_self_help_detached_from_verse",
-            "incorrect_sanskrit_usage",
+        "flags_to_catch": [
+            "broken_arc",
+            "meaning_drift_after_rewrite",
+            "clarity_break",
+            "disconnected_slides",
+            "newcomer_confusion",
+            "meaning_not_preserved",
         ],
     },
 ]
@@ -350,10 +249,8 @@ def angle_slug_from_path(path: Path) -> str:
 
 # ── Prompt building ──────────────────────────────────────────────────────────
 
-def build_field_review_prompt(
-    expert: Dict, version_data: Dict, verse_data: Dict
-) -> str:
-    """Build review prompt for a field-level expert."""
+def build_verse_context_block(verse_data: Dict) -> str:
+    """Build verse context string shared across all passes."""
     verse_id = verse_data.get("_id", "unknown")
     sanskrit_lines = verse_data.get("sanskritLines", [])
     transliteration = verse_data.get("transliteration", [])
@@ -375,22 +272,18 @@ def build_field_review_prompt(
     for author, text in list(eng_commentaries.items())[:2]:
         sample_commentaries.append(f"  {author}: {str(text)[:200]}...")
 
-    # Build per-field criteria block
-    criteria_block = ""
-    for field_name in REVIEWED_FIELDS:
-        criteria = expert["field_criteria"].get(field_name, {})
-        criteria_block += f"\n  {field_name}:\n"
-        for dim_name, dim_desc in criteria.items():
-            criteria_block += f"    - {dim_name}: {dim_desc}\n"
+    # Locked meaning block
+    locked = verse_data.get("lockedMeaning", {})
+    locked_block = ""
+    if locked.get("locked"):
+        locked_block = f"""
+LOCKED MEANING (invariant constraint):
+  Anchor: {locked.get('anchorMeaning', '')}
+  Principle: {locked.get('universalPrinciple', '')}
+  Boundary: {locked.get('meaningBoundary', '')}
+"""
 
-    return f"""You are {expert['persona']}, an expert reviewer for spiritual Instagram content.
-
-BACKGROUND: {expert['background']}
-
-YOUR ROLE: {expert['focus']}
-
-VERSE CONTEXT:
-Verse: {verse_id}
+    return f"""Verse: {verse_id}
 Sanskrit: {chr(10).join(sanskrit_lines[:2])}
 Transliteration: {chr(10).join(transliteration[:2])}
 
@@ -399,10 +292,25 @@ Sample Translations:
 
 Sample Commentaries:
 {chr(10).join(sample_commentaries) if sample_commentaries else "  Not available"}
+{locked_block}"""
 
-CONTENT TO REVIEW:
-Angle: {version_data.get('variantId', version_data.get('angle', 'unknown'))}
-Hook (for context only, DO NOT score): "{version_data.get('hookQuestion', '')}"
+
+def build_content_block(version_data: Dict) -> str:
+    """Build the content fields block for review."""
+    word_counts = {}
+    for field in REVIEWED_FIELDS:
+        text = version_data.get(field, "")
+        word_counts[field] = len(text.split())
+
+    budget_notes = []
+    for field in REVIEWED_FIELDS:
+        lo, hi = FIELD_WORD_BUDGETS.get(field, (0, 999))
+        wc = word_counts[field]
+        status = "OK" if lo <= wc <= hi else f"OVER ({wc}w, budget {lo}-{hi}w)" if wc > hi else f"UNDER ({wc}w, budget {lo}-{hi}w)"
+        budget_notes.append(f"  {field}: {wc} words [{status}]")
+
+    return f"""Angle: {version_data.get('variantId', version_data.get('angle', 'unknown'))}
+Hook (context only, DO NOT modify): "{version_data.get('hookQuestion', '')}"
 
 overallSummary: "{version_data.get('overallSummary', '')}"
 
@@ -412,171 +320,261 @@ dailyLifeExample: "{version_data.get('dailyLifeExample', '')}"
 
 applyToday: "{version_data.get('applyToday', '')}"
 
-REVIEW EACH FIELD SEPARATELY. Rate each dimension 1-10:
-{criteria_block}
+WORD COUNTS:
+{chr(10).join(budget_notes)}"""
 
-FLAGS TO WATCH FOR: {', '.join(expert['flags_to_watch'])}
+
+def build_pass_prompt(
+    pass_config: Dict,
+    version_data: Dict,
+    verse_context: str,
+    previous_rewrites: Optional[Dict] = None,
+) -> str:
+    """Build prompt for one compression pass."""
+    content_data = dict(version_data)
+    # If previous passes produced rewrites, use those as input
+    if previous_rewrites:
+        for field, text in previous_rewrites.items():
+            if text:
+                content_data[field] = text
+
+    content_block = build_content_block(content_data)
+    operations = "\n".join(f"  - {op}" for op in pass_config["operations"])
+    flags = ", ".join(pass_config["flags_to_catch"])
+
+    budget_block = "\n".join(
+        f"  {f}: {lo}-{hi} words"
+        for f, (lo, hi) in FIELD_WORD_BUDGETS.items()
+        if f in REVIEWED_FIELDS
+    )
+
+    previous_context = ""
+    if previous_rewrites:
+        changed = [f for f, t in previous_rewrites.items() if t]
+        if changed:
+            previous_context = (
+                f"\nNOTE: Previous passes rewrote these fields: {', '.join(changed)}. "
+                f"You are reviewing the REWRITTEN versions above, not the originals.\n"
+            )
+
+    return f"""You are {pass_config['name']} (Pass {pass_config['pass_number']}/3).
+
+{pass_config['directive']}
+
+VERSE CONTEXT:
+{verse_context}
+
+CONTENT TO REVIEW:
+{content_block}
+{previous_context}
+YOUR OPERATIONS:
+{operations}
+
+WORD BUDGETS (hard limits for reel timing):
+{budget_block}
+
+FLAGS TO CATCH: {flags}
 
 IMPORTANT RULES:
 - The audience is English-speaking Instagram viewers (20-35) who relate Gita teachings to daily life.
-- Sanskrit should appear inline as a small accent on English slides only. Never as standalone content.
-- NEVER use hyphens or dashes in any rewrite. Use commas, periods, or restructure the sentence instead.
-- Clarity and meaning ALWAYS trump brevity. Never suggest compressing if it loses the verse's teaching.
-- If you suggest a rewrite, it MUST preserve the verse's teaching accurately.
+- Sanskrit should appear inline as a small accent on English slides only. Never standalone.
+- NEVER use hyphens or dashes in any rewrite. Use commas, periods, or restructure.
+- Clarity and meaning ALWAYS trump brevity. Never compress if it loses the verse's teaching.
+- If you rewrite, the rewrite MUST preserve the verse's teaching accurately.
 - Use Sanskrit terms only, never Hindi translations.
+- Only rewrite fields that need improvement. Leave good fields unchanged.
 
-Return ONLY valid JSON in this exact structure:
+Return ONLY valid JSON:
 {{
-  "reviewer": "{expert['name']}",
-  "field_ratings": {{
+  "pass": "{pass_config['name']}",
+  "field_results": {{
     "overallSummary": {{
-      "ratings": {{"dimension_name": 8, "dimension_name": 7}},
-      "field_score": 7.5,
+      "score": 8,
+      "word_count": 42,
+      "within_budget": true,
       "meaning_preserved": true,
-      "suggestion": "Specific rewording suggestion or null if good as-is",
-      "rewrite": "Full rewritten field text or null if score >= 8"
+      "flags": [],
+      "note": "Specific observation or null",
+      "rewrite": "Full rewritten text or null if no change needed"
     }},
     "takeaway": {{
-      "ratings": {{}},
-      "field_score": 0.0,
+      "score": 0,
+      "word_count": 0,
+      "within_budget": true,
       "meaning_preserved": true,
-      "suggestion": null,
+      "flags": [],
+      "note": null,
       "rewrite": null
     }},
     "dailyLifeExample": {{
-      "ratings": {{}},
-      "field_score": 0.0,
+      "score": 0,
+      "word_count": 0,
+      "within_budget": true,
       "meaning_preserved": true,
-      "suggestion": null,
+      "flags": [],
+      "note": null,
       "rewrite": null
     }},
     "applyToday": {{
-      "ratings": {{}},
-      "field_score": 0.0,
+      "score": 0,
+      "word_count": 0,
+      "within_budget": true,
       "meaning_preserved": true,
-      "suggestion": null,
+      "flags": [],
+      "note": null,
       "rewrite": null
     }}
   }},
-  "overall_rating": 7.5,
-  "reasoning": "2-3 sentence overall assessment across all 4 fields.",
-  "flags": [],
-  "cross_field_note": "Note about how the 4 fields work together or any coherence issues."
+  "overall_score": 7.5,
+  "arc_note": "How the 4 fields work together as one reel experience."
 }}
 
 For each field:
-- field_score = average of that field's dimension ratings
-- meaning_preserved = true unless the content misrepresents the verse
-- suggestion = specific note on what to improve (null if score >= 8)
-- rewrite = full replacement text ONLY if score < 8 (null otherwise)
+- score: 1-10 rating through YOUR lens ({pass_config['focus']})
+- word_count: actual word count of the field (or rewrite if provided)
+- within_budget: true if word count is within budget
+- meaning_preserved: true unless the content misrepresents the verse
+- flags: list of flags from your FLAGS TO CATCH list (empty if none)
+- note: what specifically needs fixing, or null if good
+- rewrite: full replacement text if score < 8 AND you can improve it. null otherwise.
 
-Be honest and critical. Rate each field independently."""
+Be honest and critical. Only rewrite what genuinely needs improvement."""
 
 
-# ── Async review execution ───────────────────────────────────────────────────
+# ── Sequential 3-pass execution ─────────────────────────────────────────────
 
-async def review_angle_with_expert(
-    version_data: Dict, verse_data: Dict, expert: Dict
+async def run_single_pass(
+    pass_config: Dict,
+    version_data: Dict,
+    verse_context: str,
+    previous_rewrites: Optional[Dict] = None,
 ) -> Dict[str, Any]:
-    """Review one angle with one expert (async wrapper for parallel execution)."""
-    prompt = build_field_review_prompt(expert, version_data, verse_data)
+    """Run one compression pass (async wrapper)."""
+    prompt = build_pass_prompt(pass_config, version_data, verse_context, previous_rewrites)
     loop = asyncio.get_event_loop()
-    return await loop.run_in_executor(None, call_claude_for_review, prompt)
-
-
-async def run_panel_for_angle(
-    version_data: Dict, verse_data: Dict
-) -> Dict[str, Any]:
-    """Run all 3 experts in parallel on one angle's content."""
-    tasks = [
-        review_angle_with_expert(version_data, verse_data, expert)
-        for expert in FIELD_LEVEL_PANEL
-    ]
-    reviews = await asyncio.gather(*tasks)
-
-    # Calculate per-field consensus (weighted average across experts)
-    weight_map = {e["name"]: e["weight"] for e in FIELD_LEVEL_PANEL}
-    field_consensus = {}
-
-    for field_name in REVIEWED_FIELDS:
-        weighted_sum = 0.0
-        total_weight = 0.0
-        all_meaning_preserved = True
-
-        for review in reviews:
-            reviewer_name = review.get("reviewer", "Unknown")
-            if reviewer_name == "Error":
-                continue
-
-            field_data = review.get("field_ratings", {}).get(field_name, {})
-            score = field_data.get("field_score", 5.0)
-            weight = weight_map.get(reviewer_name, 0.1)
-
-            weighted_sum += score * weight
-            total_weight += weight
-
-            # Meaning Guardian's meaning_preserved is the authority
-            if reviewer_name == "Meaning Guardian":
-                all_meaning_preserved = field_data.get("meaning_preserved", True)
-
-        consensus_score = (
-            round(weighted_sum / total_weight, 1) if total_weight > 0 else 5.0
-        )
-
-        field_consensus[field_name] = {
-            "score": consensus_score,
-            "meaning_preserved": all_meaning_preserved,
-            "needs_revision": consensus_score < 7.0,
+    try:
+        result = await loop.run_in_executor(None, call_claude_for_review, prompt)
+        # Normalize: ensure pass name is present
+        result["pass"] = result.get("pass", pass_config["name"])
+        return result
+    except Exception as e:
+        print(f"      {YELLOW}[WARNING] {pass_config['name']} failed: {e}{RESET}")
+        return {
+            "pass": pass_config["name"],
+            "field_results": {},
+            "overall_score": 5.0,
+            "arc_note": f"Pass failed: {e}",
         }
 
-    # Overall consensus (average of field scores)
+
+def merge_rewrites(
+    current_rewrites: Dict[str, Optional[str]],
+    pass_result: Dict[str, Any],
+) -> Dict[str, Optional[str]]:
+    """Merge a pass's rewrites into the cumulative rewrite map.
+
+    Only accepts a rewrite if meaning_preserved is True.
+    """
+    field_results = pass_result.get("field_results", {})
+    for field_name in REVIEWED_FIELDS:
+        fr = field_results.get(field_name, {})
+        rewrite = fr.get("rewrite")
+        meaning_ok = fr.get("meaning_preserved", True)
+        if rewrite and meaning_ok:
+            current_rewrites[field_name] = rewrite
+    return current_rewrites
+
+
+async def run_3pass_for_angle(
+    version_data: Dict, verse_data: Dict
+) -> Dict[str, Any]:
+    """Run all 3 passes SEQUENTIALLY on one angle's content.
+
+    Each pass receives the rewrites from previous passes as input.
+    """
+    verse_context = build_verse_context_block(verse_data)
+    pass_results = []
+    cumulative_rewrites: Dict[str, Optional[str]] = {f: None for f in REVIEWED_FIELDS}
+
+    for pass_config in COMPRESSION_PASSES:
+        pass_num = pass_config["pass_number"]
+        print(f"      Pass {pass_num}/3: {pass_config['name']} ({pass_config['focus']})...")
+
+        prev = {f: t for f, t in cumulative_rewrites.items() if t} or None
+        result = await run_single_pass(pass_config, version_data, verse_context, prev)
+        pass_results.append(result)
+        cumulative_rewrites = merge_rewrites(cumulative_rewrites, result)
+
+    # Build field consensus from all 3 passes
+    field_consensus = {}
+    for field_name in REVIEWED_FIELDS:
+        scores = []
+        all_meaning_preserved = True
+        all_flags = []
+
+        for pr in pass_results:
+            fr = pr.get("field_results", {}).get(field_name, {})
+            score = fr.get("score", 5.0)
+            if isinstance(score, (int, float)):
+                scores.append(score)
+            if not fr.get("meaning_preserved", True):
+                all_meaning_preserved = False
+            all_flags.extend(fr.get("flags", []))
+
+        avg_score = round(sum(scores) / len(scores), 1) if scores else 5.0
+
+        # Check word budget on final text
+        final_text = cumulative_rewrites.get(field_name) or version_data.get(field_name, "")
+        wc = len(final_text.split())
+        lo, hi = FIELD_WORD_BUDGETS.get(field_name, (0, 999))
+        within_budget = lo <= wc <= hi
+
+        field_consensus[field_name] = {
+            "score": avg_score,
+            "meaning_preserved": all_meaning_preserved,
+            "needs_revision": avg_score < 7.0 or not all_meaning_preserved,
+            "within_budget": within_budget,
+            "word_count": wc,
+            "flags": list(set(all_flags)),
+        }
+
+    # If Reader (Pass 3) flagged meaning drift, discard rewrites for that field
+    reader_result = pass_results[2] if len(pass_results) > 2 else {}
+    reader_fields = reader_result.get("field_results", {})
+    for field_name in REVIEWED_FIELDS:
+        rfr = reader_fields.get(field_name, {})
+        if not rfr.get("meaning_preserved", True):
+            # Reader says meaning broke: discard all rewrites for this field
+            cumulative_rewrites[field_name] = None
+            field_consensus[field_name]["meaning_preserved"] = False
+            if "meaning_drift_after_rewrite" not in field_consensus[field_name]["flags"]:
+                field_consensus[field_name]["flags"].append("meaning_drift_after_rewrite")
+
+    # Overall consensus
     field_scores = [fc["score"] for fc in field_consensus.values()]
     overall_consensus = (
         round(sum(field_scores) / len(field_scores), 1) if field_scores else 5.0
     )
 
-    # Collect fields needing revision
+    # Final rewrites: only those where meaning is preserved across all passes
+    top_rewrites = {}
+    for field_name in REVIEWED_FIELDS:
+        rewrite = cumulative_rewrites.get(field_name)
+        if rewrite and field_consensus[field_name]["meaning_preserved"]:
+            top_rewrites[field_name] = rewrite
+
+    # Collect all flags
+    all_flags = []
+    for fc in field_consensus.values():
+        all_flags.extend(fc.get("flags", []))
+    red_flags = list(set(all_flags))
+
     fields_needing_revision = [
         f for f, fc in field_consensus.items() if fc["needs_revision"]
     ]
 
-    # Collect best rewrites per field (highest-weighted expert who offered one,
-    # but ONLY if Meaning Guardian confirms meaning preserved)
-    top_rewrites = {}
-    for field_name in REVIEWED_FIELDS:
-        if not field_consensus[field_name]["meaning_preserved"]:
-            continue  # Never auto-rewrite if meaning is at risk
-
-        best_rewrite = None
-        best_weight = 0.0
-
-        for review in reviews:
-            reviewer_name = review.get("reviewer", "Unknown")
-            if reviewer_name == "Error":
-                continue
-
-            field_data = review.get("field_ratings", {}).get(field_name, {})
-            rewrite = field_data.get("rewrite")
-
-            if rewrite:
-                weight = weight_map.get(reviewer_name, 0.1)
-                if weight > best_weight:
-                    best_rewrite = rewrite
-                    best_weight = weight
-
-        if best_rewrite:
-            top_rewrites[field_name] = best_rewrite
-
-    # Aggregate flags
-    all_flags = []
-    for review in reviews:
-        all_flags.extend(
-            f for f in review.get("flags", []) if f != "review_error"
-        )
-    red_flags = list(set(all_flags))
-
     return {
-        "experts": reviews,
+        "passes": pass_results,
         "fieldConsensus": field_consensus,
         "overallConsensus": overall_consensus,
         "fieldsNeedingRevision": fields_needing_revision,
@@ -585,12 +583,15 @@ async def run_panel_for_angle(
     }
 
 
-async def run_all_angle_panels(
+async def run_all_angle_passes(
     angles_data: List[Dict], verse_data: Dict
 ) -> List[Dict[str, Any]]:
-    """Run panels for ALL angles simultaneously."""
+    """Run 3-pass compression for ALL angles.
+
+    Angles run in parallel; within each angle, the 3 passes run sequentially.
+    """
     tasks = [
-        run_panel_for_angle(version_data, verse_data)
+        run_3pass_for_angle(version_data, verse_data)
         for version_data in angles_data
     ]
     return await asyncio.gather(*tasks)
@@ -603,6 +604,8 @@ def print_field_score(field_name: str, consensus: Dict, indent: str = "    "):
     score = consensus["score"]
     preserved = consensus["meaning_preserved"]
     needs_rev = consensus["needs_revision"]
+    wc = consensus.get("word_count", 0)
+    within = consensus.get("within_budget", True)
 
     if score >= 8.0:
         color = GREEN
@@ -613,8 +616,14 @@ def print_field_score(field_name: str, consensus: Dict, indent: str = "    "):
 
     meaning_tag = "" if preserved else f" {RED}[MEANING AT RISK]{RESET}"
     rev_tag = f" {YELLOW}[needs revision]{RESET}" if needs_rev else ""
+    budget_tag = "" if within else f" {YELLOW}[over budget]{RESET}"
+    flags = consensus.get("flags", [])
+    flag_tag = f" {DIM}flags: {', '.join(flags[:3])}{RESET}" if flags else ""
 
-    print(f"{indent}{field_name:20s} {color}{score}/10{RESET}{meaning_tag}{rev_tag}")
+    print(
+        f"{indent}{field_name:20s} {color}{score}/10{RESET} "
+        f"({wc}w){budget_tag}{meaning_tag}{rev_tag}{flag_tag}"
+    )
 
 
 # ── Main ─────────────────────────────────────────────────────────────────────
@@ -652,8 +661,9 @@ def main():
             print(f"{RED}[ERROR] Cannot detect current verse. Use --chapter and --verse.{RESET}")
             sys.exit(1)
 
-    print(f"\n{BOLD}{CYAN}Field-Level Prose & Meaning Review{RESET}")
+    print(f"\n{BOLD}{CYAN}Field-Level 3-Pass Compression Review{RESET}")
     print(f"{DIM}Verse: BG {chapter}.{verse_num} | Threshold: {args.threshold} | Fix: {args.fix}{RESET}")
+    print(f"{DIM}Passes: Surgeon (structure) > Poet (language) > Reader (coherence){RESET}")
     print(f"{'=' * 60}\n")
 
     # Find angle JSONs
@@ -676,16 +686,15 @@ def main():
 
     angle_slugs = [angle_slug_from_path(p) for p in angle_paths]
 
-    total_reviews = len(angles_data) * len(FIELD_LEVEL_PANEL)
+    total_passes = len(angles_data) * len(COMPRESSION_PASSES)
     print(f"Found {len(angle_paths)} angle(s): {', '.join(angle_slugs)}")
     print(
-        f"Launching {total_reviews} reviews "
-        f"({len(angles_data)} angles x {len(FIELD_LEVEL_PANEL)} experts) "
-        f"in parallel...\n"
+        f"Running {total_passes} passes "
+        f"({len(angles_data)} angles x {len(COMPRESSION_PASSES)} sequential passes)...\n"
     )
 
-    # Run all panels
-    results = asyncio.run(run_all_angle_panels(angles_data, verse_data))
+    # Run 3-pass compression (angles in parallel, passes sequential within each)
+    results = asyncio.run(run_all_angle_passes(angles_data, verse_data))
 
     rewrites_applied = 0
 
@@ -713,11 +722,12 @@ def main():
         if panel_result["redFlags"]:
             print(f"    {YELLOW}Flags: {', '.join(panel_result['redFlags'])}{RESET}")
 
-        # Show expert cross-field notes
-        for review in panel_result["experts"]:
-            note = review.get("cross_field_note", "")
-            if note and review.get("reviewer") != "Error":
-                print(f"    {DIM}{review['reviewer']}: {note}{RESET}")
+        # Show per-pass arc notes
+        for pass_result in panel_result.get("passes", []):
+            note = pass_result.get("arc_note", "")
+            pass_name = pass_result.get("pass", "Unknown")
+            if note and pass_name != "Error":
+                print(f"    {DIM}{pass_name}: {note}{RESET}")
 
         # Auto-apply rewrites if --fix
         if args.fix and panel_result["topRewrites"]:
@@ -737,7 +747,8 @@ def main():
         # Store review data on the angle JSON
         angle_data["fieldLevelReview"] = {
             "reviewedAt": datetime.now().isoformat(),
-            "experts": panel_result["experts"],
+            "method": "3-pass-compression",
+            "passes": panel_result["passes"],
             "fieldConsensus": panel_result["fieldConsensus"],
             "overallConsensus": panel_result["overallConsensus"],
             "fieldsNeedingRevision": panel_result["fieldsNeedingRevision"],
@@ -763,7 +774,7 @@ def main():
     )
 
     print(f"{'=' * 60}")
-    print(f"{BOLD}FIELD-LEVEL REVIEW COMPLETE{RESET}")
+    print(f"{BOLD}3-PASS COMPRESSION REVIEW COMPLETE{RESET}")
     print(f"{'=' * 60}")
     print(f"  Angles reviewed:       {len(angles_data)}")
     print(f"  Average overall:       {avg_overall:.1f}/10")
@@ -771,6 +782,7 @@ def main():
     if args.fix:
         print(f"  Rewrites applied:      {rewrites_applied}")
     print(f"  Threshold:             {args.threshold}")
+    print(f"  Method:                Surgeon > Poet > Reader (sequential)")
 
     if total_needing_revision > 0 and not args.fix:
         print(
