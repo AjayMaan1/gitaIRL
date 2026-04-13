@@ -17,7 +17,7 @@ The automated pipeline handles hook type classification, tonal strategy, expert 
 
 Generate today's Bhagavad Gita verse with English explanations and image prompts (manual workflow).
 
-## Step 1: Fetch today's verse, select strategy, check consistency
+## Step 1: Fetch today's verse, generate research, select strategy
 
 Run all from the project root:
 ```bash
@@ -25,6 +25,7 @@ python3 scripts/fetch_gita_verse.py &
 python3 scripts/select_daily_strategy.py &
 python3 scripts/weekly_consistency_check.py &
 wait
+python3 scripts/generate_verse_research.py  # deep analysis → output/{ch}/{v}/verse-research.md
 python3 scripts/creation_history.py --chapter <CH> --verse <VS>  # view already-created angles for this verse
 ```
 
@@ -38,9 +39,9 @@ If it flags warnings, factor them into your choices in Step 3 (pick angles/types
 
 Read the output to confirm which verse was fetched and which strategy/hook types were selected.
 
-## Step 2: Read the verse data
+## Step 2: Read the verse research and data
 
-Read `output/latest_gita_verse.json`. Pay attention to:
+Read `output/{chapter}/{verse}/verse-research.md` for the synthesized analysis. Then read `output/latest_gita_verse.json`. Pay attention to:
 - The `translations` object (9 English translations from classical scholars)
 - The `commentaries` object (22+ scholarly commentaries)
 - The `sanskritLines` and `transliteration`
@@ -299,7 +300,7 @@ View 2-3 candidates per slide. Write picks to `output/{chapter}/{verse}/referenc
 
 ## Step 6b: Review slide content (BEFORE image generation)
 
-**Present ALL slide content for user review before proceeding to images.** For each version, show:
+Print ALL slide content as a clear slide-by-slide breakdown for each version:
 
 1. **Hook slide text** (hookQuestion)
 2. **English slide text** (overallSummary — must be 35-50 words)
@@ -307,7 +308,7 @@ View 2-3 candidates per slide. Write picks to `output/{chapter}/{verse}/referenc
 4. **Daily life text** (dailyLifeExample, if the reel flow includes it)
 5. **Caption expansion** (captionExpansion — this goes in Instagram caption, NOT the reel)
 
-Format as a clear slide-by-slide breakdown. Wait for user confirmation before proceeding.
+Then proceed directly to image generation. Do NOT pause or ask for confirmation.
 
 ## Step 7: Generate images + captions + verify
 
@@ -332,7 +333,8 @@ Then run `/render-verse` to render the final video.
 
 ```
 Step 1:  Fetch + strategy + consistency check        [PARALLEL, ~30s]
-Step 2:  Read verse data                             [SEQUENTIAL]
+Step 1a: Generate verse research document            [~1-2min]
+Step 2:  Read verse research + data                  [SEQUENTIAL]
 Step 3:  Generate English explanations (manual)      [MANUAL]
 Step 4:  Classify + QA + copy to daily folder        [SEQUENTIAL]
 Step 5:  Generate image prompts                      [~10s]

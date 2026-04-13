@@ -70,6 +70,7 @@ RESET = "\033[0m"
 
 RESUME_POINTS = [
     "preprocess",      # Step 1
+    "research",        # Step 1a: verse research document
     "meaning-lock",    # Step 1.5
     "strategy",        # Step 2
     "content-gen",     # Step 3
@@ -286,6 +287,27 @@ def step1_preprocess(dry_run=False, force=False):
     all_ok = check_all_passed(results)
     if not all_ok:
         warn("Some preprocessing steps had issues (non-fatal, continuing)")
+    return True, elapsed
+
+
+def step1a_research(dry_run=False, force=False):
+    step_header("1a", "Generate verse research document")
+    cmd = ["python3", str(SCRIPTS_DIR / "generate_verse_research.py")]
+    if _chapter and _verse:
+        cmd += ["--chapter", str(_chapter), "--verse", str(_verse)]
+
+    if dry_run:
+        info(f"[dry-run] Research: {' '.join(cmd)}")
+        return True, 0
+
+    t0 = time.time()
+    success, elapsed, _ = run_cmd(cmd, "Generate verse research")
+    if not success:
+        if force:
+            warn("Research generation failed but --force is set, continuing")
+            return True, elapsed
+        fail("Research generation failed. Fix or use --force to skip.")
+        return False, elapsed
     return True, elapsed
 
 
@@ -922,6 +944,7 @@ def step7c_summary(dry_run=False, force=False):
 
 STEPS = [
     ("preprocess",     step1_preprocess),
+    ("research",       step1a_research),
     ("meaning-lock",   step1b_meaning_lock),
     ("strategy",       step2_strategy),
     ("content-gen",    step3_content_gen),
