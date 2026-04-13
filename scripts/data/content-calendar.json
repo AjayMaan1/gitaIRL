@@ -1,0 +1,32 @@
+{
+  "date": "2026-04-13",
+  "verse": "BG2.13",
+  "seriesTag": null,
+  "chapter_context": {
+    "chapter": 2,
+    "name": "सांख्ययोग",
+    "translation": "Sankhya Yoga",
+    "verse_in_chapter": 13,
+    "total_in_chapter": 72,
+    "yoga_path": "Jnana Yoga",
+    "is_first_verse": false,
+    "is_last_verse": false,
+    "is_early_chapter": false
+  },
+  "theme_history": [
+    "crimson",
+    "crimson",
+    "purple",
+    "saffron"
+  ],
+  "theme_streak": {
+    "active": false,
+    "theme": null,
+    "count": 1
+  },
+  "recent_performance": null,
+  "recommendations": [
+    "No specific recommendations — proceed with standard content generation"
+  ],
+  "violations": []
+}

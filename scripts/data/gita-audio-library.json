@@ -1,0 +1,28 @@
+{
+  "channels": [
+    {
+      "name": "Geeta Press Gorakhpur",
+      "youtube_channel": "@GeetaPressGorakhpur",
+      "type": "traditional_chanting",
+      "priority": 1
+    },
+    {
+      "name": "The Sanskrit Channel",
+      "youtube_channel": "@TheSanskritChannel",
+      "type": "shloka_recitation",
+      "priority": 2
+    },
+    {
+      "name": "Isha Foundation",
+      "youtube_channel": "@IshaFoundation",
+      "type": "meditative_chanting",
+      "priority": 3
+    }
+  ],
+  "chapter_playlists": {},
+  "verse_overrides": {},
+  "fallback_audio": {
+    "type": "generic_gita_chanting",
+    "note": "Add YouTube IDs for chapter playlists and specific verse overrides as you curate them"
+  }
+}

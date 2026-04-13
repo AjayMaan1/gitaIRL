@@ -1,0 +1,23 @@
+{
+  "name": "gita-daily-remotion",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "npx remotion studio",
+    "render": "npx remotion render",
+    "build": "npx remotion render src/index.ts GitaVerseAI output/gita-english-ai.mp4 --codec=h264",
+    "still": "npx remotion still src/index.ts GitaVerseCover output/gita-cover.jpg --image-format=jpeg --jpeg-quality=95"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.447",
+    "@remotion/player": "4.0.447",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.447"
+  },
+  "devDependencies": {
+    "@remotion/bundler": "4.0.447",
+    "@types/react": "18.3.28",
+    "typescript": "5.7.3"
+  }
+}

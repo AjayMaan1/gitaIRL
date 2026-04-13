@@ -1,0 +1,659 @@
+#!/usr/bin/env python3
+"""
+Expert Panel Review System for Text Variants
+
+Runs 7 expert reviewers (with distinct perspectives) to evaluate each variant:
+1. Vedantic Scholar - Theological accuracy, Sanskrit integrity
+2. Trauma-Informed Psychologist - Emotional safety, psychological depth
+3. Social Media Growth Expert - Virality, retention, hook power
+4. Modern Spiritual Practitioner - Relatability, daily practice integration
+5. Cultural Bridge Consultant - Authenticity, respectful accessibility
+6. First-Time Viewer Proxy - Beginner comprehension, no-prior-knowledge test
+7. Content Effectiveness Coach - Pedagogical soundness, actionability
+
+Each reviewer provides ratings, reasoning, flags, and suggestions.
+Consensus rating is calculated as weighted average.
+
+Usage:
+    python3 scripts/expert_panel_review.py
+    python3 scripts/expert_panel_review.py --date 2026-04-12
+"""
+
+import json
+import sys
+from pathlib import Path
+from datetime import datetime
+from typing import Dict, List, Any, Optional
+import asyncio
+import subprocess
+
+# Add project root to path
+sys.path.append(str(Path(__file__).parent.parent))
+
+from output_paths import verse_dir, current_verse, list_angles, legacy_date_dir, text_variants_path
+
+PROJECT_ROOT = Path(__file__).parent.parent
+PANEL_WEIGHTS_FILE = PROJECT_ROOT / "scripts" / "data" / "panel-weights.json"
+
+
+def _load_calibrated_weights() -> Dict[str, float]:
+    """Load calibrated weights from panel-weights.json if available."""
+    if PANEL_WEIGHTS_FILE.exists():
+        try:
+            with open(PANEL_WEIGHTS_FILE) as f:
+                data = json.load(f)
+            weights = data.get("textPanel", {})
+            if weights and data.get("calibratedAt"):
+                return weights
+        except (json.JSONDecodeError, IOError):
+            pass
+    return {}
+
+
+# Expert panel configuration
+EXPERT_PANEL = [
+    {
+        "name": "Vedantic Scholar",
+        "persona": "Dr. Anjali Deshmukh",
+        "background": "PhD in Sanskrit & Vedantic Philosophy from Banaras Hindu University, 25 years teaching Bhagavad Gita, published 3 books on karma yoga and Advaita Vedanta, fluent in Sanskrit",
+        "weight": 0.20,
+        "focus": "Theological accuracy, Sanskrit word integrity, philosophical depth",
+        "criteria": {
+            "doctrinal_accuracy": "Does this faithfully represent the verse's teaching without distortion? (1-10)",
+            "philosophical_depth": "Does it capture the nuance or oversimplify? Are key concepts (karma, dharma, Atman, moksha) correctly used? (1-10)"
+        },
+        "flags_to_watch": [
+            "misinterpretation",
+            "missing_key_concept",
+            "forced_analogy",
+            "sanskrit_misuse",
+            "theological_error"
+        ]
+    },
+    {
+        "name": "Trauma-Informed Psychologist",
+        "persona": "Dr. Marcus Thompson",
+        "background": "Clinical psychologist specializing in mindfulness-based therapy, 15 years working with anxiety/depression, trauma-informed care certified, integrates Eastern philosophy in therapeutic practice",
+        "weight": 0.15,
+        "focus": "Emotional safety, psychological accuracy, compassionate framing",
+        "criteria": {
+            "emotional_safety": "Is the messaging psychologically safe? Does it avoid blame, shame, or triggering language? (1-10)",
+            "psychological_depth": "Does it expose a real emotional/behavioral pattern people will recognize in themselves? (1-10)"
+        },
+        "flags_to_watch": [
+            "triggering_content",
+            "shaming_tone",
+            "toxic_positivity",
+            "inaccurate_psychology",
+            "invalidating_emotions"
+        ]
+    },
+    {
+        "name": "Social Media Growth Expert",
+        "persona": "Zara Okonkwo",
+        "background": "10 years growing spiritual/wellness accounts (5M+ followers managed), former TikTok content strategist, specializes in short-form video retention, data-driven content optimization",
+        "weight": 0.15,
+        "focus": "Hook effectiveness, retention, shareability, viral mechanics, hook type structural fit",
+        "criteria": {
+            "hook_power": "Does this STOP the scroll in first 1-2 seconds? Paradox, pattern interrupt, urgent question? (1-10)",
+            "hook_type_execution": "Does the hook correctly execute its assigned structural type? A Paradox hook must have tension, a Micro-Scenario must paint a scene, a Confession must use 'I', etc. (1-10)",
+            "retention_prediction": "Will viewers watch to the end? Or drop off mid-reel? (1-10, where 10 = high completion rate)"
+        },
+        "flags_to_watch": [
+            "weak_hook",
+            "hook_type_mismatch",
+            "boring_middle",
+            "drop_off_risk",
+            "low_shareability",
+            "generic_messaging"
+        ]
+    },
+    {
+        "name": "Modern Spiritual Practitioner",
+        "persona": "Jordan Lee",
+        "background": "35-year-old software engineer, practicing Gita teachings for 5 years, daily meditation, active in spiritual IG community, balances tech career with spiritual growth",
+        "weight": 0.15,
+        "focus": "Relatability to modern life, practical integration, clarity for seekers",
+        "criteria": {
+            "relatability": "Does this connect to actual lived experience of modern professionals/seekers? (1-10)",
+            "practical_clarity": "Can I apply this teaching today without confusion? Is the CTA clear and doable? (1-10)"
+        },
+        "flags_to_watch": [
+            "too_abstract",
+            "disconnected_from_reality",
+            "vague_advice",
+            "assumes_monk_lifestyle",
+            "gatekeeping_language"
+        ]
+    },
+    {
+        "name": "Cultural Bridge Consultant",
+        "persona": "Priya Mehta",
+        "background": "Indian-American cultural consultant, raised Hindu, works with Western brands adapting Eastern wisdom, specializes in avoiding cultural appropriation while maintaining accessibility",
+        "weight": 0.10,
+        "focus": "Cultural authenticity, respectful adaptation, avoiding appropriation",
+        "criteria": {
+            "cultural_respect": "Does this honor the Hindu tradition it comes from? Avoids exoticization or reductionism? (1-10)",
+            "accessible_authenticity": "Is it accessible to non-Hindu audiences WITHOUT stripping away its cultural roots? (1-10)"
+        },
+        "flags_to_watch": [
+            "cultural_appropriation",
+            "exoticization",
+            "westernization_distortion",
+            "stereotyping",
+            "decontextualization"
+        ]
+    },
+    {
+        "name": "First-Time Viewer Proxy",
+        "persona": "Aisha Rahman",
+        "background": "28-year-old marketing manager, not religious, no prior Gita knowledge, occasionally watches spiritual content on IG Explore page, represents cold traffic",
+        "weight": 0.15,
+        "focus": "Beginner comprehension, zero-knowledge accessibility, immediate value",
+        "criteria": {
+            "beginner_clarity": "Can someone with ZERO Gita knowledge understand this? No unexplained terms? (1-10)",
+            "immediate_value": "Does this offer something useful even if I never read the Gita? (1-10)"
+        },
+        "flags_to_watch": [
+            "insider_language",
+            "unexplained_concepts",
+            "requires_prior_knowledge",
+            "preachy_tone",
+            "no_standalone_value"
+        ]
+    },
+    {
+        "name": "Content Effectiveness Coach",
+        "persona": "Sarah Kim",
+        "background": "15 years teaching communication skills, former TED speaker coach, specializes in making complex ideas memorable and actionable, focus on behavior change",
+        "weight": 0.10,
+        "focus": "Message clarity, memorability, pedagogical soundness, CTA effectiveness, hook-to-content coherence",
+        "criteria": {
+            "message_clarity": "Is there ONE clear takeaway someone could remember all day? (1-10)",
+            "hook_content_arc": "Does the hook's structural format (its assigned type) flow naturally into the summary and takeaway? Or does the opening promise something the content doesn't deliver? (1-10)",
+            "actionability": "Is the CTA specific, achievable, and likely to create behavior change? (1-10)"
+        },
+        "flags_to_watch": [
+            "too_many_ideas",
+            "no_clear_takeaway",
+            "vague_cta",
+            "disconnected_flow",
+            "hook_type_mismatch",
+            "forgettable"
+        ]
+    }
+]
+
+
+def load_text_variants(date_str: str = None,
+                       chapter: int = None, verse: int = None) -> Dict[str, Any]:
+    """Load text variants JSON for given date or chapter/verse."""
+    if chapter is not None and verse is not None:
+        variants_file = text_variants_path(chapter, verse)
+    else:
+        variants_file = legacy_date_dir(date_str) / "text-variants.json"
+
+    if not variants_file.exists():
+        print(f"[ERROR] Text variants not found: {variants_file}")
+        print(f"\nGenerate variants first:")
+        print(f"  python3 scripts/generate_text_variants.py")
+        sys.exit(1)
+
+    with open(variants_file) as f:
+        return json.load(f)
+
+
+def load_verse_data(date_str: str = None,
+                    chapter: int = None, verse: int = None) -> Dict[str, Any]:
+    """Load full verse data for context."""
+    if chapter is not None and verse is not None:
+        verse_file = verse_dir(chapter, verse) / "gita_verse.json"
+    else:
+        # Try date-specific first
+        verse_file = legacy_date_dir(date_str) / "gita_verse.json"
+
+    if not verse_file.exists():
+        verse_file = PROJECT_ROOT / "output" / "latest_gita_verse.json"
+
+    if not verse_file.exists():
+        print(f"[WARNING] Verse data not found, proceeding without full context")
+        return {}
+
+    with open(verse_file) as f:
+        return json.load(f)
+
+
+def build_review_prompt(expert: Dict, variant: Dict, verse_data: Dict) -> str:
+    """Build review prompt for a specific expert."""
+
+    # Extract verse context
+    verse_id = verse_data.get("_id", "unknown")
+    sanskrit_lines = verse_data.get("sanskritLines", [])
+    transliteration = verse_data.get("transliteration", [])
+
+    # Sample 3 translations for context
+    translations = verse_data.get("translations", {})
+    sample_translations = []
+    for author, text in list(translations.items())[:3]:
+        sample_translations.append(f"{author}: {text}")
+
+    # Sample 2 commentaries (from english_commentaries sub-dict)
+    commentaries = verse_data.get("commentaries", {})
+    eng_commentaries = commentaries.get("english_commentaries", {})
+    if not eng_commentaries:
+        eng_commentaries = commentaries if all(isinstance(v, str) for v in commentaries.values()) else {}
+    sample_commentaries = []
+    for author, text in list(eng_commentaries.items())[:2]:
+        sample_commentaries.append(f"{author}: {str(text)[:200]}...")
+
+    # Build criteria description
+    criteria_desc = "\n".join([
+        f"  {key}: {desc}"
+        for key, desc in expert["criteria"].items()
+    ])
+
+    prompt = f"""You are {expert['persona']}, an expert reviewer for spiritual content.
+
+BACKGROUND: {expert['background']}
+
+YOUR ROLE: {expert['focus']}
+
+VERSE CONTEXT:
+Verse: {verse_id}
+Sanskrit: {chr(10).join(sanskrit_lines[:2])}
+Transliteration: {chr(10).join(transliteration[:2])}
+
+Sample Translations:
+{chr(10).join(sample_translations) if sample_translations else "Not available"}
+
+Sample Commentaries:
+{chr(10).join(sample_commentaries) if sample_commentaries else "Not available"}
+
+VARIANT TO REVIEW:
+Hook: "{variant.get('hookQuestion', '')}"
+Hook Type: {variant.get('hookTypeLabel', variant.get('hookType', 'not assigned'))}
+Hook Strategy (tone): {variant.get('hookStrategy', 'not assigned')}
+Content Angle: {variant.get('angle', 'not specified')}
+
+Summary: {variant.get('overallSummary', '')}
+
+Takeaway: {variant.get('takeaway', '')}
+
+Daily Life Example: {variant.get('dailyLifeExample', '')}
+
+Apply Today: {variant.get('applyToday', '')}
+
+Estimated Duration: {variant.get('estimatedDuration', 'unknown')}
+
+REVIEW CRITERIA (rate each 1-10):
+{criteria_desc}
+
+HOOK TYPE FIT (additional review dimension):
+The hook was assigned type "{variant.get('hookTypeLabel', 'unknown')}". Evaluate whether
+the hook text actually matches this structural format. A "Paradox" hook should contain
+two ideas in tension. A "Micro-Scenario" should paint a vivid scene. A "Confession"
+should use first-person. If the hook doesn't match its assigned type, flag it as
+"hook_type_mismatch" and suggest a rewrite that better fits the assigned structure.
+
+FLAGS TO WATCH FOR: {', '.join(expert['flags_to_watch'])}, hook_type_mismatch
+
+Provide your expert assessment:
+1. Rate each criterion (1-10)
+2. Calculate overall rating (average of criteria)
+3. Brief reasoning (2-3 sentences) explaining your ratings
+4. List any flags you detected (empty list if none)
+5. Provide 1-2 actionable suggestions (empty list if content is excellent as-is)
+
+Return ONLY valid JSON:
+{{
+  "reviewer": "{expert['name']}",
+  "ratings": {{
+    "criterion_1_name": 8,
+    "criterion_2_name": 7
+  }},
+  "overall_rating": 7.5,
+  "reasoning": "Your 2-3 sentence assessment here.",
+  "flags": ["flag_name_1", "flag_name_2"],
+  "suggestions": ["Suggestion 1", "Suggestion 2"]
+}}
+
+Be honest and critical. Your role is to catch issues BEFORE expensive rendering happens."""
+
+    return prompt
+
+
+def call_claude(prompt: str) -> str:
+    """Call Claude Code CLI in print mode and return the response text."""
+    result = subprocess.run(
+        ["claude", "-p", prompt],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"claude CLI failed (exit {result.returncode}): {result.stderr.strip()[:300]}")
+    return result.stdout.strip()
+
+
+def extract_json(text: str) -> Any:
+    """Extract JSON from a response that may contain markdown code blocks."""
+    if "```json" in text:
+        text = text.split("```json")[1].split("```")[0].strip()
+    elif "```" in text:
+        text = text.split("```")[1].split("```")[0].strip()
+    return json.loads(text)
+
+
+def call_claude_for_review(prompt: str) -> Dict[str, Any]:
+    """Call Claude Code CLI to get expert review."""
+    try:
+        review_text = call_claude(prompt)
+        review = extract_json(review_text)
+        return review
+
+    except Exception as e:
+        print(f"      [WARNING] Review call failed: {e}")
+        # Return neutral fallback
+        return {
+            "reviewer": "Error",
+            "ratings": {},
+            "overall_rating": 5.0,
+            "reasoning": f"Review failed: {str(e)}",
+            "flags": ["review_error"],
+            "suggestions": []
+        }
+
+
+async def review_variant_async(
+    variant: Dict,
+    verse_data: Dict,
+    expert: Dict,
+) -> Dict[str, Any]:
+    """Review a variant with one expert (async for parallel execution)."""
+    prompt = build_review_prompt(expert, variant, verse_data)
+
+    # Run in thread pool (claude CLI is sync)
+    loop = asyncio.get_event_loop()
+    review = await loop.run_in_executor(None, call_claude_for_review, prompt)
+
+    return review
+
+
+async def run_panel_review_async(
+    variant: Dict,
+    verse_data: Dict,
+) -> Dict[str, Any]:
+    """Run all 7 experts in parallel for one variant, collect and synthesize reviews."""
+
+    # Create review tasks for all experts (run in parallel)
+    tasks = [
+        review_variant_async(variant, verse_data, expert)
+        for expert in EXPERT_PANEL
+    ]
+
+    # Wait for all reviews to complete
+    reviews = await asyncio.gather(*tasks)
+
+    # Calculate consensus
+    consensus = calculate_consensus(reviews)
+
+    # Aggregate flags — exclude review_error (internal, not content issue)
+    all_flags = []
+    for review in reviews:
+        all_flags.extend(f for f in review.get("flags", []) if f != "review_error")
+    red_flags = list(set(all_flags))
+
+    # Prioritize suggestions (skip failed reviews)
+    all_suggestions = []
+    for review in reviews:
+        all_suggestions.extend(review.get("suggestions", []))
+    top_suggestions = prioritize_suggestions(all_suggestions, reviews)
+
+    return {
+        "panelReviews": reviews,
+        "consensusRating": consensus["rating"],
+        "consensusNotes": consensus["notes"],
+        "redFlags": red_flags,
+        "topSuggestions": top_suggestions
+    }
+
+
+async def run_all_panels_async(
+    variants: List[Dict],
+    verse_data: Dict,
+) -> List[Dict[str, Any]]:
+    """Run ALL variant panels simultaneously. All expert x variant reviews launch at once."""
+    tasks = [run_panel_review_async(variant, verse_data) for variant in variants]
+    return await asyncio.gather(*tasks)
+
+
+def calculate_consensus(reviews: List[Dict]) -> Dict:
+    """Calculate weighted consensus rating from panel reviews."""
+
+    # Use calibrated weights if available, otherwise use defaults
+    calibrated = _load_calibrated_weights()
+    if calibrated:
+        weight_map = calibrated
+    else:
+        weight_map = {expert["name"]: expert["weight"] for expert in EXPERT_PANEL}
+
+    # Calculate weighted average — exclude failed reviews instead of polluting with 5.0
+    weighted_sum = 0.0
+    total_weight = 0.0
+
+    for review in reviews:
+        reviewer_name = review.get("reviewer", "Unknown")
+        if reviewer_name == "Error" or "review_error" in review.get("flags", []):
+            continue
+        rating = review.get("overall_rating", 5.0)
+        weight = weight_map.get(reviewer_name, 0.1)
+
+        weighted_sum += rating * weight
+        total_weight += weight
+
+    consensus_rating = weighted_sum / total_weight if total_weight > 0 else 5.0
+
+    # Generate consensus notes (summary of panel)
+    notes = generate_consensus_notes(reviews)
+
+    return {
+        "rating": round(consensus_rating, 1),
+        "notes": notes
+    }
+
+
+def generate_consensus_notes(reviews: List[Dict]) -> str:
+    """Generate 1-2 sentence consensus summary from panel reviews."""
+
+    # Filter out failed reviews before counting
+    valid_reviews = [r for r in reviews if r.get("reviewer") != "Error"
+                     and "review_error" not in r.get("flags", [])]
+
+    # Count high ratings (8+), medium (6-8), low (<6)
+    high_ratings = sum(1 for r in valid_reviews if r.get("overall_rating", 0) >= 8)
+    low_ratings = sum(1 for r in valid_reviews if r.get("overall_rating", 0) < 6)
+
+    # Extract common themes from reasoning
+    reasonings = [r.get("reasoning", "") for r in valid_reviews]
+
+    # Simple heuristic for consensus
+    if high_ratings >= 5:
+        consensus = "Strong consensus: excellent variant across all dimensions."
+    elif high_ratings >= 3 and low_ratings == 0:
+        consensus = "Positive consensus with minor suggestions for refinement."
+    elif low_ratings >= 3:
+        consensus = "Mixed reviews: significant concerns raised by multiple experts."
+    else:
+        consensus = "Moderate consensus: solid variant with room for improvement."
+
+    # Add one specific insight if available
+    insight = ""
+    if any("relat" in r.lower() for r in reasonings):
+        insight = " High relatability noted."
+    elif any("doctrinal" in r.lower() or "accurate" in r.lower() for r in reasonings):
+        insight = " Doctrinally sound."
+    elif any("hook" in r.lower() for r in reasonings):
+        insight = " Strong hook effectiveness."
+
+    return consensus + insight
+
+
+def prioritize_suggestions(suggestions: List[str], reviews: List[Dict]) -> List[str]:
+    """Prioritize suggestions by expert weight and frequency."""
+
+    if not suggestions:
+        return []
+
+    # Count suggestion frequency
+    suggestion_counts = {}
+    for sugg in suggestions:
+        # Normalize (lowercase, strip)
+        normalized = sugg.lower().strip()
+        suggestion_counts[normalized] = suggestion_counts.get(normalized, 0) + 1
+
+    # Sort by frequency (most common first)
+    sorted_suggestions = sorted(
+        suggestion_counts.items(),
+        key=lambda x: x[1],
+        reverse=True
+    )
+
+    # Return top 3 unique suggestions (original casing)
+    top_3 = []
+    seen = set()
+    for sugg in suggestions:
+        normalized = sugg.lower().strip()
+        if normalized in [s[0] for s in sorted_suggestions[:3]] and normalized not in seen:
+            top_3.append(sugg)
+            seen.add(normalized)
+            if len(top_3) >= 3:
+                break
+
+    return top_3
+
+
+def run_panel_review_sync(
+    variant: Dict,
+    verse_data: Dict,
+) -> Dict[str, Any]:
+    """Synchronous wrapper for single-variant panel review."""
+    return asyncio.run(run_panel_review_async(variant, verse_data))
+
+
+def run_all_panels_sync(
+    variants: List[Dict],
+    verse_data: Dict,
+) -> List[Dict[str, Any]]:
+    """Synchronous wrapper — launches ALL reviews in one parallel batch."""
+    return asyncio.run(run_all_panels_async(variants, verse_data))
+
+
+def main():
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Run expert panel review on text variants")
+    parser.add_argument("--date", type=str, help="Date in YYYY-MM-DD format (default: today)")
+    parser.add_argument("--chapter", type=int, help="Gita chapter number (new verse-based layout)")
+    parser.add_argument("--verse", type=int, help="Gita verse number (new verse-based layout)")
+    args = parser.parse_args()
+
+    # Resolve chapter/verse: explicit args > current_verse() > fall back to date
+    ch, vs = args.chapter, args.verse
+    use_verse_layout = ch is not None and vs is not None
+
+    if not use_verse_layout:
+        cv = current_verse()
+        if cv and args.date is None:
+            ch, vs = cv
+            use_verse_layout = True
+
+    if use_verse_layout:
+        label = f"BG {ch}.{vs}"
+    else:
+        date_str = args.date or datetime.now().strftime("%Y-%m-%d")
+        label = date_str
+
+    print(f"Expert Panel Review for {label}")
+    print(f"{'='*60}\n")
+
+    # Load data
+    print("Loading data...")
+    if use_verse_layout:
+        variants_data = load_text_variants(chapter=ch, verse=vs)
+        verse_data = load_verse_data(chapter=ch, verse=vs)
+    else:
+        variants_data = load_text_variants(date_str=date_str)
+        verse_data = load_verse_data(date_str=date_str)
+
+    variants = variants_data["variants"]
+
+    print(f"Loaded {len(variants)} variants for {variants_data.get('verse', 'unknown')}\n")
+
+    # Run ALL variant panels in a single parallel batch
+    total_reviews = len(variants) * len(EXPERT_PANEL)
+    print(f"Launching {total_reviews} reviews ({len(variants)} variants x {len(EXPERT_PANEL)} experts) in parallel...\n")
+
+    all_panel_results = run_all_panels_sync(variants, verse_data)
+
+    reviewed_variants = []
+    for i, (variant, panel_results) in enumerate(zip(variants, all_panel_results), 1):
+        variant_reviewed = variant.copy()
+        variant_reviewed.update(panel_results)
+
+        ai_rating = variant.get("aiRating", {}).get("overall", 5.0)
+        panel_rating = panel_results["consensusRating"]
+        variant_reviewed["finalScore"] = round((ai_rating + panel_rating) / 2, 1)
+
+        reviewed_variants.append(variant_reviewed)
+
+        print(f"[{i}/{len(variants)}] {variant['id']} ({variant['angle']})")
+        print(f"    Panel: {panel_rating}/10 | Final: {variant_reviewed['finalScore']}/10")
+        if panel_results["redFlags"]:
+            print(f"    Flags: {', '.join(panel_results['redFlags'])}")
+
+    # Sort by final score
+    reviewed_variants.sort(key=lambda v: v["finalScore"], reverse=True)
+
+    # Save reviewed variants
+    output_data = variants_data.copy()
+    output_data["variants"] = reviewed_variants
+    output_data["panelReviewedAt"] = datetime.now().isoformat()
+
+    if use_verse_layout:
+        output_file = text_variants_path(ch, vs)
+    else:
+        output_file = legacy_date_dir(date_str) / "text-variants.json"
+
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    with open(output_file, "w") as f:
+        json.dump(output_data, f, indent=2)
+
+    print(f"{'='*60}")
+    print(f"PANEL REVIEW COMPLETE")
+    print(f"{'='*60}")
+    print(f"Reviewed: {len(reviewed_variants)} variants")
+    print(f"Saved to: {output_file}")
+
+    print(f"\nTop variants by final score (AI + Panel):")
+    for v in reviewed_variants[:3]:
+        red_flags = v.get("redFlags", [])
+        flag_str = "No red flags" if not red_flags else f"Red flags: {', '.join(red_flags)}"
+        print(f"\n  {v['id']} — {v['angle']} (Final Score: {v['finalScore']}/10)")
+        print(f"    AI Rating: {v['aiRating']['overall']}/10 | Panel Consensus: {v['consensusRating']}/10 | Duration: {v.get('estimatedDuration', '?')}")
+        print(f"    Hook: \"{v['hookQuestion']}\"")
+        print(f"    Summary: {v['overallSummary']}")
+        print(f"    Takeaway: {v['takeaway']}")
+        print(f"    Apply: {v['applyToday']}")
+        print(f"    Panel verdict: \"{v['consensusNotes']}\"")
+        print(f"    {flag_str}")
+
+    print(f"\nNext step: Review variants with:")
+    if use_verse_layout:
+        print(f"  python3 scripts/present_variants.py --chapter {ch} --verse {vs}")
+    else:
+        print(f"  python3 scripts/present_variants.py --date {date_str}")
+    print(f"{'='*60}")
+
+
+if __name__ == "__main__":
+    main()

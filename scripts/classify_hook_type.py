@@ -1,0 +1,389 @@
+#!/usr/bin/env python3
+"""
+Hook Type Classifier for Gita Daily
+
+Maps verse characteristics (yogaPath, theme, chapter, fame, angle) to a
+structural hook type. Hook type controls the *format* of how the hook grabs
+attention, independent of the tonal *strategy* (mirror/reversal/therapist).
+
+The 12 hook types:
+  paradox            — Two truths that seem incompatible
+  pattern_interrupt  — Bold claim that challenges assumptions
+  confession         — First-person vulnerability / admission
+  micro_scenario     — Paint a scene the viewer is living right now
+  open_question      — Question with no obvious answer (NOT yes/no)
+  direct_address     — "This is for anyone who..." callout
+  counterintuitive   — Advice that sounds wrong but is right
+  cliffhanger        — Unfinished thought, brain demands closure
+  nobody_talks       — Insider knowledge signal, hidden context
+  statistical_anchor — Social proof + curiosity via numbers/facts
+  emotional_timestamp— Names a feeling the viewer hasn't articulated
+  what_if_reframe    — Reframes a negative as neutral/positive
+
+Usage:
+    python3 scripts/classify_hook_type.py                         # classify today's verse
+    python3 scripts/classify_hook_type.py --verse-id "BG 2.47"   # classify specific verse
+
+    # As a library:
+    from classify_hook_type import classify_hook_type, get_hook_type_for_angle
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+# Famous verses with cultural recognition
+FAMOUS_VERSES = [
+    "BG 2.47", "BG 2.20", "BG 3.21", "BG 4.7", "BG 4.8",
+    "BG 9.22", "BG 11.32", "BG 11.33", "BG 12.13", "BG 13.28",
+    "BG 15.15", "BG 18.66",
+]
+
+# ── Hook Type Definitions ────────────────────────────────────────────────────
+
+HOOK_TYPES = {
+    "paradox": {
+        "label": "Paradox/Contradiction",
+        "description": "Two truths that seem incompatible. Brain can't resolve it, so it stays.",
+        "examples": [
+            "Krishna tells a warrior to fight. Then tells him to detach from fighting.",
+            "The Gita says do everything. And want nothing.",
+        ],
+        "structural_cue": "Must contain two ideas in tension separated by a turn (but, yet, then, and yet).",
+    },
+    "pattern_interrupt": {
+        "label": "Pattern Interrupt",
+        "description": "Bold claim that challenges what the viewer assumes. Not a question, a declaration.",
+        "examples": [
+            "You've been meditating wrong your entire life.",
+            "Detachment doesn't mean not caring. It means caring without gripping.",
+        ],
+        "structural_cue": "Must be a declarative statement that contradicts a common belief.",
+    },
+    "confession": {
+        "label": "Confession/Vulnerability",
+        "description": "First-person admission. Authenticity signal that builds trust instantly.",
+        "examples": [
+            "I spent 3 years trying to control outcomes. This verse showed me why.",
+            "I used to think surrender meant giving up. I was wrong.",
+        ],
+        "structural_cue": "Must use first-person ('I') and admit a past mistake, struggle, or shift.",
+    },
+    "micro_scenario": {
+        "label": "Micro-Scenario (Mirror)",
+        "description": "Paint a scene the viewer is living right now. Recognition equals retention.",
+        "examples": [
+            "3 AM. You can't sleep. Your brain is replaying that conversation from six months ago.",
+            "You said yes to something you wanted to say no to. Again.",
+        ],
+        "structural_cue": "Must describe a specific, vivid moment using present tense or second person ('you').",
+    },
+    "open_question": {
+        "label": "Provocative Open Question",
+        "description": "Question with no obvious answer. Forces internal dialogue. Never yes/no.",
+        "examples": [
+            "What if the thing you're chasing was never going to make you happy?",
+            "When was the last time you did something without needing it to work out?",
+        ],
+        "structural_cue": "Must be a question that cannot be answered with yes or no. Starts with what/when/why/how.",
+    },
+    "direct_address": {
+        "label": "Direct Address/Callout",
+        "description": "'This is for you' targeting. Viewer self-selects. Strong share/tag trigger.",
+        "examples": [
+            "This is for anyone who stayed too long in something they outgrew.",
+            "If you've ever chosen comfort over growth, this verse is about you.",
+        ],
+        "structural_cue": "Must address the viewer directly with 'this is for' or 'if you've ever' framing.",
+    },
+    "counterintuitive": {
+        "label": "Counterintuitive Wisdom",
+        "description": "Advice that sounds wrong but is right. Stops the scroll through confusion.",
+        "examples": [
+            "The most productive thing you can do today is stop trying.",
+            "Doing nothing is harder than doing everything. That's the point.",
+        ],
+        "structural_cue": "Must present advice that seems backwards or contradictory on first read.",
+    },
+    "cliffhanger": {
+        "label": "Unfinished Thought / Cliffhanger",
+        "description": "Incomplete sentence. Brain demands closure. Must watch to finish.",
+        "examples": [
+            "There's one line in the Gita that explains why every relationship you've had...",
+            "The reason you can't stop overthinking has nothing to do with your mind...",
+        ],
+        "structural_cue": "Must end with an ellipsis or incomplete thought that demands continuation.",
+    },
+    "nobody_talks": {
+        "label": "'Nobody Talks About This'",
+        "description": "Insider knowledge signal. 'You're about to learn something hidden.'",
+        "examples": [
+            "Nobody talks about what Krishna says right after 'do your duty.'",
+            "Everyone quotes this verse. Almost nobody reads the next line.",
+        ],
+        "structural_cue": "Must reference hidden/overlooked/misunderstood information using 'nobody/everyone/most people'.",
+    },
+    "statistical_anchor": {
+        "label": "Statistical/Factual Anchor",
+        "description": "Social proof plus curiosity. Numbers and names stop the scroll.",
+        "examples": [
+            "This one verse has been quoted by Oppenheimer, Einstein, and Thoreau.",
+            "5,000 years old. 700 verses. And this one line changes how you see failure.",
+        ],
+        "structural_cue": "Must contain a specific number, name, or verifiable fact.",
+    },
+    "emotional_timestamp": {
+        "label": "Emotional Timestamp",
+        "description": "Names a feeling the viewer has but hasn't articulated. Deep mirror.",
+        "examples": [
+            "At some point you stopped believing you deserved peace. This verse is about that moment.",
+            "That quiet ache of knowing you're capable of more but choosing safety instead.",
+        ],
+        "structural_cue": "Must name a specific, unarticulated emotional state or inner experience.",
+    },
+    "what_if_reframe": {
+        "label": "'What If' Reframe",
+        "description": "Reframes a negative as neutral or positive. Psychological shift.",
+        "examples": [
+            "What if your anxiety isn't a problem to solve but a signal to listen to?",
+            "What if the restlessness you feel is not weakness but readiness?",
+        ],
+        "structural_cue": "Must start with 'What if' and reframe something typically seen as negative.",
+    },
+}
+
+# ── Verse-to-Type Classification Rules ────────────────────────────────────────
+
+# Primary types per verse characteristic (ordered by priority)
+VERSE_TYPE_MAP = {
+    # Famous verses: leverage cultural recognition
+    "famous": ["nobody_talks", "statistical_anchor", "paradox"],
+    # By yoga path
+    "Karma Yoga": ["counterintuitive", "paradox", "micro_scenario"],
+    "Jnana Yoga": ["open_question", "pattern_interrupt", "what_if_reframe"],
+    "Bhakti Yoga": ["confession", "emotional_timestamp", "direct_address"],
+    "Dhyana Yoga": ["pattern_interrupt", "what_if_reframe", "micro_scenario"],
+    "Raja Yoga": ["open_question", "counterintuitive", "pattern_interrupt"],
+    # By theme
+    "saffron": ["counterintuitive", "paradox", "micro_scenario"],
+    "gold": ["emotional_timestamp", "direct_address", "confession"],
+    "blue": ["confession", "emotional_timestamp", "direct_address"],
+    "teal": ["pattern_interrupt", "what_if_reframe", "open_question"],
+    "purple": ["open_question", "pattern_interrupt", "what_if_reframe"],
+    "crimson": ["micro_scenario", "direct_address", "emotional_timestamp"],
+}
+
+# Angle-specific type overrides (when angle suggests a better structural fit)
+ANGLE_TYPE_MAP = {
+    "Career/Professional": ["micro_scenario", "counterintuitive", "pattern_interrupt"],
+    "Relationships": ["emotional_timestamp", "direct_address", "micro_scenario"],
+    "Self-Awareness": ["open_question", "what_if_reframe", "emotional_timestamp"],
+    "Modern Life": ["micro_scenario", "pattern_interrupt", "counterintuitive"],
+    "Psychology": ["what_if_reframe", "emotional_timestamp", "pattern_interrupt"],
+    "Philosophical": ["open_question", "paradox", "nobody_talks"],
+    "Short-Form": ["paradox", "counterintuitive", "pattern_interrupt"],
+    # Additional angles from full mode
+    "Success/Achievement": ["counterintuitive", "micro_scenario", "paradox"],
+    "Parents/Family": ["emotional_timestamp", "direct_address", "confession"],
+    "Suffering/Pain": ["what_if_reframe", "emotional_timestamp", "direct_address"],
+    "Life Transitions": ["direct_address", "emotional_timestamp", "what_if_reframe"],
+    "Emotional States": ["micro_scenario", "emotional_timestamp", "what_if_reframe"],
+}
+
+
+def classify_hook_type(
+    verse_data: dict[str, Any],
+    angle: str | None = None,
+    variant_index: int = 0,
+) -> str:
+    """
+    Determine the best hook type for a verse + angle combination.
+
+    Priority order:
+    1. Famous verse? → nobody_talks / statistical_anchor
+    2. Angle-specific preference (if angle provided)
+    3. Yoga path preference
+    4. Theme preference
+    5. Fallback: micro_scenario
+
+    Performance boost: if verse_data contains "preferredHookTypes" (set by
+    select_daily_strategy.py from retention data), those types get promoted
+    to appear earlier in the candidate list without removing other types.
+
+    The variant_index is used to pick different types from the candidate
+    list so multiple variants of the same angle get different hook formats.
+
+    Returns: hook type key (e.g., "paradox", "micro_scenario")
+    """
+    verse_id = verse_data.get("_id", "")
+    yoga_path = verse_data.get("yogaPath", "")
+    theme = verse_data.get("theme", "saffron")
+    chapter = verse_data.get("chapter", 99)
+    preferred_types = verse_data.get("preferredHookTypes", [])
+
+    # Build candidate lists from each source
+    verse_types: list[str] = []
+    angle_types: list[str] = []
+
+    # 1. Famous verse check (highest verse-level priority)
+    if verse_id in FAMOUS_VERSES:
+        verse_types = VERSE_TYPE_MAP["famous"][:]
+    # 2. Yoga path types
+    elif yoga_path:
+        for path_key, types in VERSE_TYPE_MAP.items():
+            if path_key in yoga_path:
+                verse_types = types[:]
+                break
+    # 3. Theme types
+    if not verse_types and theme in VERSE_TYPE_MAP:
+        verse_types = VERSE_TYPE_MAP[theme][:]
+
+    # 4. Angle-specific types
+    if angle and angle in ANGLE_TYPE_MAP:
+        angle_types = ANGLE_TYPE_MAP[angle][:]
+
+    # 5. Interleave: alternate between angle and verse types for variety.
+    #    This ensures famous/yoga/theme characteristics influence even when
+    #    an angle is specified, rather than angle completely dominating.
+    if angle_types and verse_types:
+        candidates: list[str] = []
+        seen: set[str] = set()
+        max_len = max(len(angle_types), len(verse_types))
+        for i in range(max_len):
+            if i < len(angle_types) and angle_types[i] not in seen:
+                candidates.append(angle_types[i])
+                seen.add(angle_types[i])
+            if i < len(verse_types) and verse_types[i] not in seen:
+                candidates.append(verse_types[i])
+                seen.add(verse_types[i])
+    elif angle_types:
+        candidates = angle_types
+    elif verse_types:
+        candidates = verse_types
+    else:
+        candidates = ["micro_scenario", "counterintuitive", "open_question"]
+
+    # Performance boost: if preferred types are set (from retention data),
+    # promote them within the candidate list. This doesn't add new types
+    # that weren't already candidates — it only reorders.
+    if preferred_types:
+        boosted: list[str] = []
+        remaining: list[str] = []
+        for c in candidates:
+            if c in preferred_types:
+                boosted.append(c)
+            else:
+                remaining.append(c)
+        # Boosted types first (in their performance-ranked order),
+        # then remaining types in their original order
+        boosted_ordered = [t for t in preferred_types if t in boosted]
+        for c in boosted:
+            if c not in boosted_ordered:
+                boosted_ordered.append(c)
+        candidates = boosted_ordered + remaining
+
+    # Use variant_index to rotate through candidates
+    selected = candidates[variant_index % len(candidates)]
+    return selected
+
+
+def get_hook_type_for_angle(
+    verse_data: dict[str, Any],
+    angle: str,
+    variant_index: int = 0,
+) -> tuple[str, dict[str, Any]]:
+    """
+    Get hook type key and its full definition for a given verse + angle.
+
+    Returns: (hook_type_key, hook_type_definition)
+    """
+    hook_type = classify_hook_type(verse_data, angle, variant_index)
+    definition = HOOK_TYPES[hook_type]
+    return hook_type, definition
+
+
+def get_hook_type_prompt_block(hook_type: str) -> str:
+    """
+    Generate the prompt injection block for a specific hook type.
+
+    This is the text that gets inserted into the Claude generation prompt
+    to control the structural format of the hook.
+    """
+    defn = HOOK_TYPES[hook_type]
+
+    examples_str = "\n".join(f'  - "{ex}"' for ex in defn["examples"])
+
+    return f"""**Hook Type: {defn['label']}**
+Mechanism: {defn['description']}
+Structural rule: {defn['structural_cue']}
+
+Examples of this hook type:
+{examples_str}
+
+Your hookQuestion MUST follow this exact structural pattern. If it doesn't match
+the structural rule above, rewrite it until it does."""
+
+
+# ── CLI ──────────────────────────────────────────────────────────────────────
+
+def main():
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Classify hook type for a Gita verse")
+    parser.add_argument("--verse-id", help="Specific verse ID (e.g., 'BG 2.47')")
+    args = parser.parse_args()
+
+    project_root = Path(__file__).parent.parent
+    verse_file = project_root / "output" / "latest_gita_verse.json"
+
+    if not verse_file.exists():
+        print(f"[ERROR] {verse_file} not found. Run fetch_gita_verse.py first.")
+        sys.exit(1)
+
+    with open(verse_file) as f:
+        verse_data = json.load(f)
+
+    if args.verse_id:
+        verse_data["_id"] = args.verse_id
+
+    verse_id = verse_data.get("_id", "Unknown")
+    yoga_path = verse_data.get("yogaPath", "")
+    theme = verse_data.get("theme", "saffron")
+    is_famous = verse_id in FAMOUS_VERSES
+
+    print(f"Hook Type Classification for {verse_id}")
+    print(f"{'=' * 60}")
+    print(f"  Yoga Path: {yoga_path}")
+    print(f"  Theme:     {theme}")
+    print(f"  Famous:    {'Yes' if is_famous else 'No'}")
+    print()
+
+    # Show classification for each angle
+    angles = [
+        "Career/Professional", "Relationships", "Self-Awareness",
+        "Modern Life", "Psychology", "Short-Form",
+    ]
+
+    print(f"  {'Angle':<24s} {'Hook Type':<24s} {'Label'}")
+    print(f"  {'-' * 72}")
+
+    for angle in angles:
+        hook_type, defn = get_hook_type_for_angle(verse_data, angle, 0)
+        print(f"  {angle:<24s} {hook_type:<24s} {defn['label']}")
+
+    # Show default (no angle)
+    default_type = classify_hook_type(verse_data)
+    print(f"\n  Default (no angle): {default_type} ({HOOK_TYPES[default_type]['label']})")
+
+    # Show the prompt block for the default type
+    print(f"\n{'=' * 60}")
+    print("Prompt block for default type:")
+    print(f"{'=' * 60}")
+    print(get_hook_type_prompt_block(default_type))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,13 @@
+# Gita Daily - Python Dependencies
+# Install: pip install -r requirements.txt
+
+# Image processing and QA
+Pillow>=10.0
+numpy>=1.24
+opencv-python>=4.8
+
+# Browser automation (Gemini web image/music generation)
+playwright>=1.40
+
+# Gemini watermark removal
+remove-ai-watermarks>=0.1
