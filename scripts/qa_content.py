@@ -670,6 +670,148 @@ def check_hook_type_match(version: int, data: dict) -> tuple:
     return issues, warnings
 
 
+# ── Semantic checks (13-15) ────────────────────────────────────────────────
+
+def check_applytoday_fidelity(version, data: dict, verse_data: dict) -> tuple:
+    """Check 13: Does applyToday contradict or reframe the anchor meaning?
+
+    Sends applyToday + anchor to Claude. Hard fail if contradicts.
+    """
+    import subprocess
+
+    locked = verse_data.get("lockedMeaning", {})
+    if not locked.get("locked"):
+        return [], []
+
+    apply = data.get("applyToday", "")
+    if not apply:
+        return [], []
+
+    vlabel = version if isinstance(version, str) else f"v{version}"
+    anchor = locked.get("anchorMeaning", "")
+
+    prompt = f"""Does this applyToday text contradict or reframe the anchor meaning?
+
+ANCHOR MEANING: {anchor}
+APPLY TODAY: "{apply}"
+
+Answer with ONLY valid JSON:
+{{
+  "contradicts": false,
+  "reason": ""
+}}
+
+Set contradicts=true ONLY if the applyToday actively contradicts the anchor,
+not merely if it is loosely related. A creative application of the same principle is fine."""
+
+    try:
+        result = subprocess.run(
+            ["claude", "-p", prompt],
+            capture_output=True, text=True, timeout=60,
+        )
+        if result.returncode != 0:
+            return [], [f"{vlabel}: applyToday fidelity check failed (claude error)"]
+
+        text = result.stdout.strip()
+        if "```json" in text:
+            text = text.split("```json")[1].split("```")[0].strip()
+        elif "```" in text:
+            text = text.split("```")[1].split("```")[0].strip()
+
+        scores = json.loads(text)
+        if scores.get("contradicts"):
+            reason = scores.get("reason", "contradicts anchor meaning")
+            return [f"{vlabel}: applyToday contradicts anchor meaning: {reason}"], []
+        return [], []
+
+    except (json.JSONDecodeError, subprocess.TimeoutExpired):
+        return [], [f"{vlabel}: applyToday fidelity check parse error"]
+
+
+def check_hook_faithfulness(version, data: dict, verse_data: dict) -> tuple:
+    """Check 14: Does the hook surface the verse's own tension, or invent a foreign one?
+
+    Only runs if lockedMeaning.tension exists.
+    """
+    import subprocess
+
+    locked = verse_data.get("lockedMeaning", {})
+    tension = locked.get("tension", "")
+    if not tension or not locked.get("locked"):
+        return [], []
+
+    hook = data.get("hookQuestion", "")
+    if not hook:
+        return [], []
+
+    vlabel = version if isinstance(version, str) else f"v{version}"
+
+    prompt = f"""Does this hook surface the verse's own tension, or does it introduce a completely foreign framing?
+
+VERSE TENSION: {tension}
+HOOK: "{hook}"
+
+Answer with ONLY valid JSON:
+{{
+  "faithful": true,
+  "reason": ""
+}}
+
+Set faithful=false ONLY if the hook's central claim actively contradicts the verse's tension
+or introduces a framing that has nothing to do with it. A creative reframing of the same
+tension for a specific audience is faithful."""
+
+    try:
+        result = subprocess.run(
+            ["claude", "-p", prompt],
+            capture_output=True, text=True, timeout=60,
+        )
+        if result.returncode != 0:
+            return [], [f"{vlabel}: hook faithfulness check failed (claude error)"]
+
+        text = result.stdout.strip()
+        if "```json" in text:
+            text = text.split("```json")[1].split("```")[0].strip()
+        elif "```" in text:
+            text = text.split("```")[1].split("```")[0].strip()
+
+        scores = json.loads(text)
+        if not scores.get("faithful", True):
+            reason = scores.get("reason", "hook contradicts verse tension")
+            return [f"{vlabel}: hook unfaithful to verse tension: {reason}"], []
+        return [], []
+
+    except (json.JSONDecodeError, subprocess.TimeoutExpired):
+        return [], [f"{vlabel}: hook faithfulness check parse error"]
+
+
+def check_area_approved(version, data: dict, verse_data: dict) -> tuple:
+    """Check 15: Is the variant's angle in the approved_areas list?
+
+    Hard gate. If the area was rejected during meaning lock, this variant
+    should never have been generated. Log as pipeline error.
+    """
+    locked = verse_data.get("lockedMeaning", {})
+    approved = locked.get("approved_areas", [])
+    if not approved or not locked.get("locked"):
+        return [], []
+
+    # Map angle slug back to area name for comparison
+    angle = data.get("angle", "")
+    if not angle:
+        return [], []
+
+    vlabel = version if isinstance(version, str) else f"v{version}"
+
+    if angle not in approved:
+        return [
+            f"{vlabel}: angle '{angle}' not in approved_areas {approved} "
+            f"(pipeline error: this variant should not have been generated)"
+        ], []
+
+    return [], []
+
+
 # ── Display ────────────────────────────────────────────────────────────────
 
 def print_side_by_side(versions: dict):
@@ -950,6 +1092,23 @@ def main():
         # 7. Meaning integrity checks (only if locked meaning exists)
         if has_locked_meaning:
             i, w = check_meaning_integrity(v, data, verse_data)
+            all_issues.extend(i)
+            all_warnings.extend(w)
+
+        # 8. Semantic checks 13-15 (only if locked meaning exists)
+        if has_locked_meaning:
+            # Check 13: applyToday fidelity
+            i, w = check_applytoday_fidelity(v, data, verse_data)
+            all_issues.extend(i)
+            all_warnings.extend(w)
+
+            # Check 14: hook faithfulness to verse tension
+            i, w = check_hook_faithfulness(v, data, verse_data)
+            all_issues.extend(i)
+            all_warnings.extend(w)
+
+            # Check 15: area in approved_areas (hard gate)
+            i, w = check_area_approved(v, data, verse_data)
             all_issues.extend(i)
             all_warnings.extend(w)
 

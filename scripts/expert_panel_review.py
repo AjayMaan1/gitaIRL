@@ -235,12 +235,19 @@ def build_review_prompt(expert: Dict, variant: Dict, verse_data: Dict) -> str:
     # Locked meaning block (for Meaning Guardian and all experts)
     locked = verse_data.get("lockedMeaning", {})
     if locked.get("locked"):
+        tension = locked.get("tension", "")
+        tension_line = f"\n  Verse Tension: {tension}" if tension else ""
         locked_block = f"""
 LOCKED MEANING (established by 4-expert interpretation panel):
   Anchor: {locked.get('anchorMeaning', '')}
   Principle: {locked.get('universalPrinciple', '')}
   Boundary: {locked.get('meaningBoundary', '')}
-  Consensus: {locked.get('expertConsensus', '')}
+  Consensus: {locked.get('expertConsensus', '')}{tension_line}
+
+Your first check before scoring any dimension:
+Does this variant preserve the anchor meaning without distortion?
+Does the hook surface the verse's own tension, not a manufactured one?
+If meaning is distorted, set your lowest criterion to 1 and flag it.
 """
     else:
         locked_block = ""
@@ -418,6 +425,25 @@ async def run_panel_review_async(
                 red_flags.append("meaning_guardian_veto")
                 break
 
+    # Combined fidelity veto: Scholar + Cultural Bridge average < 4.0 = hard reject.
+    # A variant can score well on virality and clarity but fail on fidelity.
+    # This prevents a high overall score from masking meaning drift.
+    fidelity_vetoed = False
+    scholar_rating = None
+    cultural_rating = None
+    for review in reviews:
+        reviewer = review.get("reviewer", "")
+        if reviewer == "Vedantic Scholar":
+            scholar_rating = review.get("overall_rating")
+        elif reviewer == "Cultural Bridge Consultant":
+            cultural_rating = review.get("overall_rating")
+
+    if scholar_rating is not None and cultural_rating is not None:
+        fidelity_avg = (scholar_rating + cultural_rating) / 2
+        if fidelity_avg < 4.0:
+            fidelity_vetoed = True
+            red_flags.append("fidelity_veto")
+
     return {
         "panelReviews": reviews,
         "consensusRating": consensus["rating"],
@@ -425,6 +451,7 @@ async def run_panel_review_async(
         "redFlags": red_flags,
         "topSuggestions": top_suggestions,
         "meaningVetoed": meaning_vetoed,
+        "fidelityVetoed": fidelity_vetoed,
     }
 
 

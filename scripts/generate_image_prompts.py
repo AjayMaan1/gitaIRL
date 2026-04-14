@@ -909,7 +909,13 @@ def _needs_context_slide(props: dict) -> bool:
     if len(stanzas) > 1:
         return True
     # Chapter transitions (first 3 verses of each chapter)
-    if props.get("verse", 99) <= 3:
+    verse_num = props.get("verse_number", props.get("verse", 99))
+    if isinstance(verse_num, str):
+        try:
+            verse_num = int(verse_num.split(".")[-1]) if "." in str(verse_num) else 99
+        except (ValueError, IndexError):
+            verse_num = 99
+    if verse_num <= 3:
         return True
     return False
 

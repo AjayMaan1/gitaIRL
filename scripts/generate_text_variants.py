@@ -12,11 +12,12 @@ Default: 6 variants (optimized for 1-2 final versions)
 Full mode: 12 variants (use --full-mode flag)
 """
 
+import asyncio
 import json
 import sys
 from pathlib import Path
 from datetime import datetime
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Tuple
 import subprocess
 
 # Add project root to path
@@ -265,15 +266,20 @@ def create_variant(
     # Build locked meaning constraint block (if available)
     locked_meaning = verse_data.get("lockedMeaning", {})
     if locked_meaning.get("locked"):
+        tension = locked_meaning.get("tension", "")
+        tension_line = f"\nVerse Tension: {tension}" if tension else ""
         meaning_block = f"""
 **LOCKED MEANING (DO NOT CONTRADICT):**
 Anchor: {locked_meaning.get('anchorMeaning', '')}
 Principle: {locked_meaning.get('universalPrinciple', '')}
-Boundary: {locked_meaning.get('meaningBoundary', '')}
+Boundary: {locked_meaning.get('meaningBoundary', '')}{tension_line}
 
 Your variant MUST teach this same meaning. The angle changes WHO you are speaking to
 and which emotional door you open, not WHAT you are teaching. Every field must be
 traceable to the anchor meaning above.
+
+The verse tension is the raw material for the hook. Surface it, do not invent a
+different tension. The hook should make the viewer feel this specific paradox.
 """
     else:
         meaning_block = ""
@@ -358,7 +364,15 @@ Generate content for a 9:16 vertical reel with these fields:
 - Don't cut essential concepts; redistribute them across the right fields
 - {angle} angle must be OBVIOUS in the hook and daily life example
 
-Return ONLY valid JSON:
+**ALSO self-rate your output on these 5 dimensions (scale 1-10):**
+1. hookStrength: Does it stop the scroll? Gut-punch/paradox/urgent question > bland statement.
+2. specificity: Hyper-specific scenario > generic advice. Names archetype > describes category.
+3. emotionalAngle: Fresh entry point > repeated pattern. Triggers tag-a-friend instinct.
+4. coherence: Hook through takeaway feels like one arc > disconnected slides.
+5. shareability: Would someone save or tag a friend in this?
+6. overall: Weighted average (be honest, not generous).
+
+Return ONLY valid JSON with content AND ratings in a single object:
 {{
   "hookQuestion": "...",
   "overallSummary": "...",
@@ -366,7 +380,15 @@ Return ONLY valid JSON:
   "dailyLifeExample": "...",
   "applyTodayContext": "...",
   "applyTodayEmphasis": "...",
-  "captionExpansion": "..."
+  "captionExpansion": "...",
+  "aiRating": {{
+    "hookStrength": 8,
+    "specificity": 9,
+    "emotionalAngle": 7,
+    "coherence": 9,
+    "shareability": 8,
+    "overall": 8.2
+  }}
 }}"""
 
     try:
@@ -378,6 +400,18 @@ Return ONLY valid JSON:
             variant["applyToday"] = f'{variant["applyTodayContext"]} {variant["applyTodayEmphasis"]}'
         elif "applyToday" not in variant:
             variant["applyToday"] = variant.get("applyTodayEmphasis", variant.get("applyTodayContext", ""))
+
+        # Extract inline rating (P2: merged generate+rate)
+        if "aiRating" in variant:
+            rating = variant["aiRating"]
+            # Ensure overall is present
+            if "overall" not in rating:
+                dims = ["hookStrength", "specificity", "emotionalAngle", "coherence", "shareability"]
+                present = [rating[d] for d in dims if d in rating]
+                rating["overall"] = round(sum(present) / len(present), 1) if present else 5.0
+        else:
+            # Model didn't include rating; fall back to separate call
+            variant["aiRating"] = rate_variant(variant)
 
         # Add metadata
         variant["angle"] = angle
@@ -400,7 +434,9 @@ Return ONLY valid JSON:
             "applyTodayContext": "",
             "applyTodayEmphasis": "Retry generation.",
             "angle": angle,
-            "approach": approach
+            "approach": approach,
+            "aiRating": {"hookStrength": 5, "specificity": 5, "emotionalAngle": 5,
+                         "coherence": 5, "shareability": 5, "overall": 5.0},
         }
 
 
@@ -481,9 +517,28 @@ def generate_text_variants(
         distribution = ANGLE_DISTRIBUTION
         total_variants = 6
 
-    # Check creation history and filter out already-created angles
+    # Gate by approved life areas (from lock_verse_meaning.py)
     ch = verse_data.get("chapter", 0)
     vs = verse_data.get("verse", 0)
+    locked_meaning = verse_data.get("lockedMeaning", {})
+    approved_areas = locked_meaning.get("approved_areas", [])
+
+    if approved_areas and locked_meaning.get("locked"):
+        before_count = len(distribution)
+        gated = []
+        for angle_name, approach, count in distribution:
+            if angle_name in approved_areas:
+                gated.append((angle_name, approach, count))
+            else:
+                print(f"  [AREA GATE] Skipping {angle_name} (not in approved_areas)")
+        if gated:
+            distribution = gated
+            total_variants = sum(c for _, _, c in distribution)
+            gated_count = before_count - len(distribution)
+            if gated_count > 0:
+                print(f"  Approved {len(distribution)} of {before_count} areas ({gated_count} gated)\n")
+
+    # Check creation history and filter out already-created angles
     created_slugs = set()
 
     if not include_created and ch and vs:
@@ -507,47 +562,65 @@ def generate_text_variants(
             total_variants = sum(c for _, _, c in distribution)
             print(f"  Generating {total_variants} new angle(s)\n")
 
-    variants = []
-    variant_counter = 1
-
+    # Build list of all (angle, approach, index, tag, id) jobs to generate
+    jobs: List[Tuple[str, str, int, str, str]] = []
     for angle_name, approach, count in distribution:
-        print(f"Generating {count} variant(s) for {angle_name}...")
-
         for i in range(count):
             slug = normalize_angle(angle_name)
             tag = f"{slug}-{i + 1}" if count > 1 else slug
-            print(f"  [{variant_counter}/{total_variants}] Creating {tag} ({angle_name})...")
+            vid = f"{slug}-{i + 1}" if count > 1 else slug
+            jobs.append((angle_name, approach, i, tag, vid))
 
-            # Generate content
-            variant = create_variant(verse_data, angle_name, approach, i)
+    total_jobs = len(jobs)
 
-            # Estimate duration
+    # Run all variant generation in parallel (P1)
+    # Semaphore limits concurrency to avoid API rate limits
+    MAX_CONCURRENT = 3
+
+    async def generate_one_async(
+        sem: asyncio.Semaphore,
+        job_index: int,
+        angle_name: str,
+        approach: str,
+        variant_index: int,
+        tag: str,
+        vid: str,
+    ) -> Dict[str, Any]:
+        """Generate a single variant in the thread pool (async wrapper)."""
+        async with sem:
+            print(f"  [{job_index + 1}/{total_jobs}] Creating {tag} ({angle_name})...")
+            loop = asyncio.get_event_loop()
+            variant = await loop.run_in_executor(
+                None, create_variant, verse_data, angle_name, approach, variant_index
+            )
+
+            # Post-process: duration, structure, ID
             duration = estimate_duration(variant)
             variant["estimatedDuration"] = f"{duration}s"
 
-            # Determine structure
             structure, flow = determine_reel_structure(angle_name, duration)
             variant["reelStructure"] = structure
             variant["reelFlow"] = flow
+            variant["id"] = vid
 
-            # Rate variant
-            print(f"      Rating {tag}...")
-            rating = rate_variant(variant)
-            variant["aiRating"] = rating
+            rating = variant.get("aiRating", {})
+            overall = rating.get("overall", 5.0)
+            print(f"      ✓ {vid} complete (Rating: {overall}/10, {duration}s)")
 
-            # Add ID: angle slug (with suffix for duplicates within same angle)
-            slug = normalize_angle(angle_name)
-            if count > 1:
-                variant["id"] = f"{slug}-{i + 1}"
-            else:
-                variant["id"] = slug
+            return variant
 
-            print(f"      ✓ {variant['id']} complete (Rating: {rating['overall']}/10, {duration}s)")
+    async def generate_all_async() -> List[Dict[str, Any]]:
+        sem = asyncio.Semaphore(MAX_CONCURRENT)
+        tasks = [
+            generate_one_async(sem, idx, angle, approach, vi, tag, vid)
+            for idx, (angle, approach, vi, tag, vid) in enumerate(jobs)
+        ]
+        return await asyncio.gather(*tasks)
 
-            variants.append(variant)
-            variant_counter += 1
+    print(f"Generating {total_jobs} variant(s) in parallel (max {MAX_CONCURRENT} concurrent)...\n")
+    variants = asyncio.run(generate_all_async())
 
-    return variants
+    return list(variants)
 
 
 def save_text_variants(variants: List[Dict[str, Any]], verse_data: Dict[str, Any], output_dir: Path = None):

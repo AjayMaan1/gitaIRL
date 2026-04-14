@@ -1,13 +1,18 @@
 {
   "current_chapter": 2,
-  "current_verse": 12,
+  "current_verse": 13,
   "cycle": 1,
-  "last_run": "2026-04-13",
+  "last_run": "2026-04-14",
   "history": [
     {
       "date": "2026-04-13",
       "chapter": 2,
       "verse": 11
+    },
+    {
+      "date": "2026-04-14",
+      "chapter": 2,
+      "verse": 12
     }
   ]
 }

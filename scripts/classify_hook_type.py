@@ -194,6 +194,49 @@ ANGLE_TYPE_MAP = {
 }
 
 
+# ── Tension-aware type inference ─────────────────────────────────────────────
+
+# Map tension keywords to hook types that best surface that kind of tension.
+# Used only when lockedMeaning.tension is available.
+TENSION_TYPE_MAP = {
+    "paradox": ["paradox", "counterintuitive", "what_if_reframe"],
+    "contradiction": ["paradox", "counterintuitive", "pattern_interrupt"],
+    "surrender": ["confession", "emotional_timestamp", "what_if_reframe"],
+    "detach": ["counterintuitive", "paradox", "open_question"],
+    "desire": ["micro_scenario", "emotional_timestamp", "what_if_reframe"],
+    "ego": ["pattern_interrupt", "what_if_reframe", "open_question"],
+    "duty": ["direct_address", "micro_scenario", "counterintuitive"],
+    "fear": ["emotional_timestamp", "micro_scenario", "confession"],
+    "action": ["counterintuitive", "pattern_interrupt", "direct_address"],
+    "inaction": ["paradox", "counterintuitive", "what_if_reframe"],
+    "knowledge": ["open_question", "nobody_talks", "pattern_interrupt"],
+    "devotion": ["confession", "emotional_timestamp", "direct_address"],
+}
+
+
+def _tension_types(tension: str) -> list[str]:
+    """Infer best hook types from the verse's tension string.
+
+    Scans for keywords in the tension text and returns a ranked list
+    of hook types that naturally surface that kind of tension.
+    """
+    if not tension:
+        return []
+
+    tension_lower = tension.lower()
+    matched: list[str] = []
+    seen: set[str] = set()
+
+    for keyword, types in TENSION_TYPE_MAP.items():
+        if keyword in tension_lower:
+            for t in types:
+                if t not in seen:
+                    matched.append(t)
+                    seen.add(t)
+
+    return matched
+
+
 def classify_hook_type(
     verse_data: dict[str, Any],
     angle: str | None = None,
@@ -204,10 +247,11 @@ def classify_hook_type(
 
     Priority order:
     1. Famous verse? → nobody_talks / statistical_anchor
-    2. Angle-specific preference (if angle provided)
-    3. Yoga path preference
-    4. Theme preference
-    5. Fallback: micro_scenario
+    2. Tension-inferred types (from lockedMeaning.tension)
+    3. Angle-specific preference (if angle provided)
+    4. Yoga path preference
+    5. Theme preference
+    6. Fallback: micro_scenario
 
     Performance boost: if verse_data contains "preferredHookTypes" (set by
     select_daily_strategy.py from retention data), those types get promoted
@@ -223,6 +267,11 @@ def classify_hook_type(
     theme = verse_data.get("theme", "saffron")
     chapter = verse_data.get("chapter", 99)
     preferred_types = verse_data.get("preferredHookTypes", [])
+
+    # Extract tension from locked meaning (if available)
+    locked_meaning = verse_data.get("lockedMeaning", {})
+    tension = locked_meaning.get("tension", "")
+    tension_types = _tension_types(tension)
 
     # Build candidate lists from each source
     verse_types: list[str] = []
@@ -245,24 +294,21 @@ def classify_hook_type(
     if angle and angle in ANGLE_TYPE_MAP:
         angle_types = ANGLE_TYPE_MAP[angle][:]
 
-    # 5. Interleave: alternate between angle and verse types for variety.
-    #    This ensures famous/yoga/theme characteristics influence even when
-    #    an angle is specified, rather than angle completely dominating.
-    if angle_types and verse_types:
+    # 5. Interleave: tension > angle > verse types.
+    #    Tension types lead because they surface the verse's own paradox.
+    #    Angle and verse types add variety for multi-variant generation.
+    all_sources = [tension_types, angle_types, verse_types]
+    non_empty = [s for s in all_sources if s]
+
+    if non_empty:
         candidates: list[str] = []
         seen: set[str] = set()
-        max_len = max(len(angle_types), len(verse_types))
+        max_len = max(len(s) for s in non_empty)
         for i in range(max_len):
-            if i < len(angle_types) and angle_types[i] not in seen:
-                candidates.append(angle_types[i])
-                seen.add(angle_types[i])
-            if i < len(verse_types) and verse_types[i] not in seen:
-                candidates.append(verse_types[i])
-                seen.add(verse_types[i])
-    elif angle_types:
-        candidates = angle_types
-    elif verse_types:
-        candidates = verse_types
+            for source in non_empty:
+                if i < len(source) and source[i] not in seen:
+                    candidates.append(source[i])
+                    seen.add(source[i])
     else:
         candidates = ["micro_scenario", "counterintuitive", "open_question"]
 

@@ -249,12 +249,14 @@ SYNTHESIS TASK:
 
 3. **meaningBoundary** (2-3 sentences): What does this verse NOT mean? What are the most common ways people misapply or distort this teaching? Be specific.
 
-4. **expertConsensus**: How many of the 4 experts substantially agree on the core meaning? Count experts whose meaning_statement points to the same fundamental truth, even if expressed through different lenses.
+4. **tension** (1 sentence): What is the inherent paradox or counterintuitive truth in this verse? Every great verse contains a tension: two ideas that seem incompatible but resolve into deeper wisdom. Name that tension. This becomes the raw material for the hook. If the verse has no real paradox, state the single most surprising implication of the teaching.
+
+5. **expertConsensus**: How many of the 4 experts substantially agree on the core meaning? Count experts whose meaning_statement points to the same fundamental truth, even if expressed through different lenses.
    - "4/4" = all four agree (different words, same truth)
    - "3/4" = three agree, one diverges
    - "2/4" = split interpretation (flag for manual review)
 
-5. **consensusNote** (1 sentence): What do the experts agree on? Or where do they diverge?
+6. **consensusNote** (1 sentence): What do the experts agree on? Or where do they diverge?
 
 RULES:
 - The anchorMeaning must be traceable to at least 3 expert statements
@@ -268,6 +270,7 @@ Return ONLY valid JSON:
   "anchorMeaning": "...",
   "universalPrinciple": "...",
   "meaningBoundary": "...",
+  "tension": "...",
   "expertConsensus": "4/4",
   "consensusNote": "..."
 }}"""
@@ -352,6 +355,7 @@ async def run_meaning_panel(verse_data: Dict[str, Any]) -> Dict[str, Any]:
         "anchorMeaning": synthesis.get("anchorMeaning", ""),
         "universalPrinciple": synthesis.get("universalPrinciple", ""),
         "meaningBoundary": synthesis.get("meaningBoundary", ""),
+        "tension": synthesis.get("tension", ""),
         "expertConsensus": synthesis.get("expertConsensus", ""),
         "consensusNote": synthesis.get("consensusNote", ""),
         "expertStatements": expert_statements,
@@ -371,8 +375,132 @@ async def run_meaning_panel(verse_data: Dict[str, Any]) -> Dict[str, Any]:
 
     print(f"    Anchor: {locked_meaning['anchorMeaning'][:120]}...")
     print(f"    Principle: {locked_meaning['universalPrinciple']}")
+    if locked_meaning["tension"]:
+        print(f"    Tension: {locked_meaning['tension'][:120]}...")
+
+    # Phase 3: Score life area suitability against the locked meaning
+    if locked_meaning["locked"]:
+        print(f"    Scoring life area suitability...")
+        area_result = await score_life_areas(
+            anchor_meaning=locked_meaning["anchorMeaning"],
+            universal_principle=locked_meaning["universalPrinciple"],
+            tension=locked_meaning["tension"],
+            meaning_boundary=locked_meaning["meaningBoundary"],
+        )
+        locked_meaning["approved_areas"] = area_result["approved_areas"]
+        locked_meaning["rejected_areas"] = area_result["rejected_areas"]
+        locked_meaning["area_scores"] = area_result["area_scores"]
+    else:
+        # Weak consensus — approve all areas, let downstream handle
+        locked_meaning["approved_areas"] = ALL_LIFE_AREAS[:]
+        locked_meaning["rejected_areas"] = []
+        locked_meaning["area_scores"] = {}
 
     return locked_meaning
+
+
+# ── Life Area Suitability Scoring ──────────────────────────────────────────
+
+# All areas that generate_text_variants.py can produce
+ALL_LIFE_AREAS = [
+    "Career/Professional",
+    "Relationships",
+    "Self-Awareness",
+    "Modern Life",
+    "Psychology",
+    "Short-Form",
+]
+
+AREA_SCORING_PROMPT_TEMPLATE = """You are scoring whether a Bhagavad Gita verse's teaching naturally applies to specific life areas.
+
+ANCHOR MEANING: {anchor_meaning}
+UNIVERSAL PRINCIPLE: {universal_principle}
+VERSE TENSION: {tension}
+MEANING BOUNDARY: {meaning_boundary}
+
+For EACH life area below, answer 4 questions (1 point each, 0-4 total):
+1. Does the anchor meaning survive in this area WITHOUT modification or stretching?
+2. Would a traditional commentator (Shankaracharya, Ramanujacharya, Tilak) accept this application?
+3. Does the verse's tension translate naturally to this area?
+4. Does this area add genuine new understanding, not just repackaging the same point?
+
+Score 3-4 = approved. Score 0-2 = rejected. For rejected areas, give a brief reason.
+
+Life areas to score:
+{areas_list}
+
+Return ONLY valid JSON:
+{{
+  "scores": {{
+    "Career/Professional": {{"score": 3, "reason": ""}},
+    "Relationships": {{"score": 1, "reason": "verse about battlefield duty, forced fit"}},
+    ...
+  }}
+}}"""
+
+
+async def score_life_areas(
+    anchor_meaning: str,
+    universal_principle: str,
+    tension: str,
+    meaning_boundary: str,
+) -> dict:
+    """Score each life area for suitability against the locked anchor meaning.
+
+    Returns dict with approved_areas, rejected_areas, and per-area scores.
+    """
+    areas_list = "\n".join(f"- {area}" for area in ALL_LIFE_AREAS)
+
+    prompt = AREA_SCORING_PROMPT_TEMPLATE.format(
+        anchor_meaning=anchor_meaning,
+        universal_principle=universal_principle,
+        tension=tension,
+        meaning_boundary=meaning_boundary,
+        areas_list=areas_list,
+    )
+
+    loop = asyncio.get_event_loop()
+    try:
+        response = await loop.run_in_executor(None, call_claude, prompt)
+        result = extract_json(response)
+    except Exception as e:
+        print(f"    [WARNING] Area scoring failed: {e}")
+        # Fallback: approve all areas
+        return {
+            "approved_areas": ALL_LIFE_AREAS[:],
+            "rejected_areas": [],
+            "area_scores": {},
+        }
+
+    scores = result.get("scores", {})
+    approved = []
+    rejected = []
+
+    for area in ALL_LIFE_AREAS:
+        area_data = scores.get(area, {})
+        score = area_data.get("score", 4)
+        reason = area_data.get("reason", "")
+
+        if score >= 3:
+            approved.append(area)
+        else:
+            rejected.append(area)
+            print(f"      [REJECT] {area} (score {score}/4): {reason}")
+
+    # Short-Form is always approved (it's a format constraint, not a life area)
+    if "Short-Form" not in approved:
+        approved.append("Short-Form")
+        rejected = [r for r in rejected if r != "Short-Form"]
+
+    print(f"    Approved areas: {', '.join(approved)}")
+    if rejected:
+        print(f"    Rejected areas: {', '.join(rejected)}")
+
+    return {
+        "approved_areas": approved,
+        "rejected_areas": rejected,
+        "area_scores": scores,
+    }
 
 
 # ── Save to verse JSON ──────────────────────────────────────────────────────

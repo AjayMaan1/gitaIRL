@@ -307,6 +307,77 @@ def compute_strategy_effectiveness(matched_pairs: List[Dict]) -> Dict:
     return dict(sorted(result.items(), key=lambda x: x[1]["avg_performance"], reverse=True))
 
 
+def compute_anchor_metrics() -> Dict:
+    """Compute anchor consensus rate and area rejection rate by chapter.
+
+    Scans output directories for gita_verse.json files with lockedMeaning
+    to calculate how often the meaning lock succeeds and which chapters
+    produce the most rejected life areas.
+    """
+    consensus_total = 0
+    consensus_success = 0  # 3/4 or 4/4 without manual review
+    area_rejections: Dict[int, int] = defaultdict(int)  # chapter -> rejection count
+    area_totals: Dict[int, int] = defaultdict(int)  # chapter -> total area scores
+
+    # Scan verse directories
+    for chapter_dir in sorted(OUTPUT_DIR.iterdir()):
+        if not chapter_dir.is_dir() or not chapter_dir.name.isdigit():
+            continue
+        chapter_num = int(chapter_dir.name)
+
+        for verse_dir in sorted(chapter_dir.iterdir()):
+            if not verse_dir.is_dir() or not verse_dir.name.isdigit():
+                continue
+
+            verse_file = verse_dir / "gita_verse.json"
+            if not verse_file.exists():
+                continue
+
+            try:
+                with open(verse_file) as f:
+                    data = json.load(f)
+            except (json.JSONDecodeError, IOError):
+                continue
+
+            locked = data.get("lockedMeaning", {})
+            if not locked:
+                continue
+
+            consensus_total += 1
+            consensus_str = locked.get("expertConsensus", "")
+            if consensus_str in ("3/4", "4/4"):
+                consensus_success += 1
+
+            rejected = locked.get("rejected_areas", [])
+            approved = locked.get("approved_areas", [])
+            area_totals[chapter_num] += len(rejected) + len(approved)
+            area_rejections[chapter_num] += len(rejected)
+
+    # Compute rates
+    anchor_consensus_rate = (
+        round(consensus_success / consensus_total, 3)
+        if consensus_total > 0
+        else None
+    )
+
+    area_rejection_rate = {}
+    for ch in sorted(area_rejections.keys()):
+        total = area_totals[ch]
+        if total > 0:
+            area_rejection_rate[str(ch)] = {
+                "rejections": area_rejections[ch],
+                "total_scored": total,
+                "rate": round(area_rejections[ch] / total, 3),
+            }
+
+    return {
+        "anchor_consensus_rate": anchor_consensus_rate,
+        "anchor_consensus_total": consensus_total,
+        "anchor_consensus_success": consensus_success,
+        "area_rejection_rate_by_chapter": area_rejection_rate,
+    }
+
+
 def run_calibration(min_posts: int):
     """Run the full calibration pipeline."""
 
@@ -474,6 +545,29 @@ def run_calibration(min_posts: int):
         "strategies": strategy_effectiveness,
     })
 
+    # Anchor meaning and area scoring metrics
+    print(f"\n{BOLD}Anchor meaning metrics:{RESET}")
+    anchor_metrics = compute_anchor_metrics()
+
+    acr = anchor_metrics["anchor_consensus_rate"]
+    if acr is not None:
+        total = anchor_metrics["anchor_consensus_total"]
+        success = anchor_metrics["anchor_consensus_success"]
+        color = GREEN if acr >= 0.8 else (YELLOW if acr >= 0.6 else RED)
+        print(f"  Anchor consensus rate: {color}{acr:.1%}{RESET} ({success}/{total} verses)")
+    else:
+        print(f"  {DIM}No anchor data yet.{RESET}")
+
+    area_rates = anchor_metrics.get("area_rejection_rate_by_chapter", {})
+    if area_rates:
+        print(f"\n  Area rejection rate by chapter:")
+        print(f"  {'Ch':>4}  {'Rejected':>8}  {'Total':>6}  {'Rate':>8}")
+        print(f"  {'-'*30}")
+        for ch, stats in area_rates.items():
+            rate = stats["rate"]
+            color = RED if rate > 0.5 else (YELLOW if rate > 0.3 else GREEN)
+            print(f"  {ch:>4}  {stats['rejections']:>8}  {stats['total_scored']:>6}  {color}{rate:>7.1%}{RESET}")
+
     # Append to calibration log
     cal_log = load_json(CALIBRATION_LOG) or []
     cal_log.append({
@@ -483,6 +577,10 @@ def run_calibration(min_posts: int):
         "newWeights": new_text_weights,
         "topHookType": list(hook_effectiveness.keys())[0] if hook_effectiveness else None,
         "topStrategy": list(strategy_effectiveness.keys())[0] if strategy_effectiveness else None,
+        "anchorConsensusRate": anchor_metrics["anchor_consensus_rate"],
+        "areaRejectionsByChapter": {
+            ch: s["rejections"] for ch, s in area_rates.items()
+        },
     })
     save_json(CALIBRATION_LOG, cal_log)
 
@@ -553,7 +651,24 @@ def show_report():
     if cal_log:
         print(f"\n{BOLD}Calibration History:{RESET}")
         for entry in cal_log[-5:]:
-            print(f"    {entry['date'][:10]} — {entry['matchedPairs']} pairs, top hook: {entry.get('topHookType', '?')}")
+            acr = entry.get("anchorConsensusRate")
+            acr_str = f", anchor consensus: {acr:.0%}" if acr is not None else ""
+            print(f"    {entry['date'][:10]} — {entry['matchedPairs']} pairs, top hook: {entry.get('topHookType', '?')}{acr_str}")
+
+    # Live anchor metrics (always available even without calibration)
+    print(f"\n{BOLD}Anchor Meaning Metrics (live):{RESET}")
+    anchor_metrics = compute_anchor_metrics()
+    acr = anchor_metrics["anchor_consensus_rate"]
+    if acr is not None:
+        total = anchor_metrics["anchor_consensus_total"]
+        print(f"    Consensus rate: {acr:.1%} ({total} verses)")
+        area_rates = anchor_metrics.get("area_rejection_rate_by_chapter", {})
+        high_rejection = {ch: s for ch, s in area_rates.items() if s["rate"] > 0.4}
+        if high_rejection:
+            chapters = ", ".join(f"Ch {ch} ({s['rate']:.0%})" for ch, s in high_rejection.items())
+            print(f"    High area rejection: {chapters}")
+    else:
+        print(f"    {DIM}No anchor data yet.{RESET}")
 
     print()
 

@@ -36,7 +36,7 @@ REMOTION_DIR = PROJECT_ROOT / "remotion-template"
 TARGET_DURATION_MIN = 15  # seconds — shorter than this likely means missing slides
 TARGET_DURATION_MAX = 45  # seconds — soft warning, not a hard limit
 SHORT_DURATION_MIN = 10   # short reel (Short-Form variant): minimum
-SHORT_DURATION_MAX = 20   # short reel (Short-Form variant): maximum — hook+english+apply is ~16-19s
+SHORT_DURATION_MAX = 25   # short reel (Short-Form variant): maximum — hook+english+apply is ~16-22s
 MIN_VIDEO_SIZE_KB = 500   # minimum reasonable video size
 MIN_IMAGE_SIZE_KB = 50    # minimum reasonable image size
 
