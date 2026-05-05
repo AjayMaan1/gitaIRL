@@ -72,6 +72,7 @@ class PaperBroker:
         trade_type: str = "INTRADAY",
         shadow_data: dict = None,
         learning_metadata: dict = None,
+        market_window_at_entry: str = None,
     ):
         """Log a virtual buy with rich learning metadata for the research phase."""
         if quantity <= 0:
@@ -104,6 +105,7 @@ class PaperBroker:
                 trade_type=trade_type,
                 shadow_data=json.dumps(shadow_data or {}),
                 learning_metadata=json.dumps(learning_metadata or {}),
+                market_window_at_entry=market_window_at_entry,
                 is_active=True,
             )
             db.add(trade)
@@ -193,8 +195,28 @@ class PaperBroker:
         """
         Central evaluation logic for a single open trade.
         Handles: entry expiry, invalidation, T1 partial exit, T2 full exit, SL, market close.
+        Also tracks MAE/MFE for learning.
         """
+        import math
         now = datetime.utcnow()
+
+        # Track maximum and minimum prices for MAE/MFE calculation
+        if trade.entry_price > 0:
+            # MAE: Maximum Adverse Excursion (how much against us)
+            if trade.mfe is None:  # Initialize MFE on first check
+                trade.mfe = 0.0
+            if trade.mae is None:  # Initialize MAE on first check
+                trade.mae = 0.0
+
+            # Update MAE (worst price we hit against the trade)
+            adverse_move = trade.entry_price - price
+            if adverse_move > (trade.mae or 0):
+                trade.mae = adverse_move
+
+            # Update MFE (best price we hit favoring the trade)
+            favorable_move = price - trade.entry_price
+            if favorable_move > (trade.mfe or 0):
+                trade.mfe = favorable_move
 
         # Pending limit order: check expiry and invalidation before treating as open
         if trade.entry_expires_at and not trade.t1_hit:
@@ -283,6 +305,16 @@ class PaperBroker:
         if initial_risk > 0:
             trade.r_multiple = round(pnl / initial_risk, 2)
 
+        # Convert MAE/MFE from absolute price moves to R-multiples
+        if trade.mae is not None and trade.mae > 0:
+            risk_per_share = abs(trade.entry_price - trade.stop_loss)
+            if risk_per_share > 0:
+                trade.mae = round(trade.mae / risk_per_share, 2)
+        if trade.mfe is not None and trade.mfe > 0:
+            risk_per_share = abs(trade.entry_price - trade.stop_loss)
+            if risk_per_share > 0:
+                trade.mfe = round(trade.mfe / risk_per_share, 2)
+
         # ── Learning Engine: Post-Trade Attribution ──
         try:
             regime_dict = json.loads(trade.regime_context or "{}")
@@ -291,10 +323,24 @@ class PaperBroker:
                 {"exit_reason": reason, "entry_price": trade.entry_price, "stop_loss": trade.stop_loss, "mfe": 0}, # simplified mfe
                 regime_dict
             )
-            trade.counterfactuals = json.dumps(attributor.run_counterfactuals({}))
-            # hold_duration_min
+            # Calculate hold duration
             duration = (trade.exit_date - trade.entry_date).total_seconds() / 60
             trade.hold_duration_min = int(duration)
+
+            # Run counterfactual analysis
+            counterfactuals = attributor.run_counterfactuals(
+                {
+                    "exit_reason": reason,
+                    "entry_price": trade.entry_price,
+                    "exit_price": exit_price,
+                    "stop_loss": trade.stop_loss,
+                    "mfe": 0,
+                    "hold_duration_min": trade.hold_duration_min,
+                    "entry_quality": "acceptable"  # TODO: compute from entry signals
+                },
+                regime_dict
+            )
+            trade.counterfactuals = json.dumps(counterfactuals)
         except Exception as e:
             logger.warning(f"Attribution failed for {trade.symbol}: {e}")
 

@@ -480,6 +480,7 @@ def generate_recommendations(execute_paper_trades=False):
                     trade_type="INTRADAY",
                     shadow_data=shadow_data,
                     learning_metadata=pick.get('learning_metadata', {}),
+                    market_window_at_entry=pick.get('learning_metadata', {}).get('window'),
                 )
 
     paper_broker.print_portfolio()

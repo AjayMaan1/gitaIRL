@@ -39,31 +39,56 @@ class RegimeTagger:
 
     def classify_market_phase(self, nifty_df) -> str:
         """
-        Crude classification of market phase using Nifty 20/50/200 EMAs.
+        Classify market phase using Nifty 20/50/200 EMAs.
+        Falls back gracefully if insufficient data.
         """
+        import pandas as pd
+
         if nifty_df is None or nifty_df.empty:
             return "unknown"
-        
+
         last = nifty_df.iloc[-1]
-        close = last['close']
+        close = last.get('close', 0)
+
+        # Get EMA values, handling NaN gracefully
         ema20 = last.get('ema_20')
         ema50 = last.get('ema_50')
         ema200 = last.get('ema_200')
 
-        if not ema20 or not ema50 or not ema200:
-            return "trending" # default
+        # Check for NaN values
+        has_ema20 = pd.notna(ema20) and ema20 > 0
+        has_ema50 = pd.notna(ema50) and ema50 > 0
+        has_ema200 = pd.notna(ema200) and ema200 > 0
 
-        if close > ema20 > ema50 > ema200:
-            return "trending_up"
-        if close < ema20 < ema50 < ema200:
-            return "trending_down"
-        
-        # Check for EMA contraction (sideways)
-        ema_spread = (max(ema20, ema50) - min(ema20, ema50)) / ema50
-        if ema_spread < 0.005:
-            return "accumulation" if close > ema200 else "distribution"
-            
-        return "ranging"
+        # If we have enough data to classify
+        if has_ema20 and has_ema50:
+            # Strong uptrend: price > EMA20 > EMA50
+            if close > ema20 > ema50:
+                if has_ema200 and ema50 > ema200:
+                    return "trending_up"
+                else:
+                    return "trending_up"  # fallback if no EMA200
+
+            # Strong downtrend: price < EMA20 < EMA50
+            if close < ema20 < ema50:
+                if has_ema200 and ema50 < ema200:
+                    return "trending_down"
+                else:
+                    return "trending_down"  # fallback if no EMA200
+
+            # Check for EMA contraction (sideways/consolidation)
+            ema_spread = abs(ema20 - ema50) / ema50
+            if ema_spread < 0.005:  # Less than 0.5% spread
+                if has_ema200:
+                    return "accumulation" if close > ema200 else "distribution"
+                else:
+                    return "accumulation" if close > ema50 else "distribution"
+
+            # Mixed trend (pullback in uptrend or bounce in downtrend)
+            return "ranging"
+
+        # Fallback if we don't have enough data
+        return "unknown"
 
     def get_full_context(self, vix: float, nifty_df=None, sector_trend: str = "flat", sector_stress: bool = False) -> dict:
         """Returns the full JSON-serializable regime dictionary."""

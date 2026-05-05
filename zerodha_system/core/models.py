@@ -50,6 +50,9 @@ class PaperTrade(Base):
     # Learning Metadata (JSON string)
     learning_metadata = Column(String, nullable=True) # entry params, window, vix at entry
 
+    # Market context at entry (for regime-specific analysis)
+    market_window_at_entry = Column(String, nullable=True)  # POWER_1, CHOP, POWER_2, etc.
+
     def __repr__(self):
         return f"<PaperTrade(symbol='{self.symbol}', entry_price={self.entry_price}, pnl={self.pnl})>"
 

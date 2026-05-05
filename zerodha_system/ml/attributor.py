@@ -41,17 +41,95 @@ class Attributor:
         
         return "ENTRY_SIGNAL_FAILED"
 
-    def run_counterfactuals(self, trade_data: Dict[str, Any]) -> Dict[str, Any]:
+    def run_counterfactuals(self, trade_data: Dict[str, Any], regime_context: Dict[str, Any] = None) -> Dict[str, Any]:
         """
         Simulates alternative scenarios for a closed trade.
+        Implements regime-based counterfactuals (no data replay needed).
         """
-        # Placeholder for real path analysis
-        # In a real system, this would use tick/1m data to re-simulate
-        return {
-            "if_exit_at_30min": None,
-            "if_trailing_stop": None,
-            "if_tighter_stop": None,
-            "simulated_at": "learning_engine_v1"
-        }
+        import pandas as pd
+        from datetime import timedelta
+
+        if not trade_data or trade_data.get('exit_reason') != "STOP_LOSS":
+            # No counterfactuals for winning trades or normal exits
+            return {}
+
+        regime_context = regime_context or {}
+        exit_reason = trade_data.get('exit_reason')
+        hold_duration_min = trade_data.get('hold_duration_min', 0)
+        entry_price = trade_data.get('entry_price', 0)
+        exit_price = trade_data.get('exit_price', 0)
+        stop_loss = trade_data.get('stop_loss', 0)
+        actual_loss = exit_price - entry_price if entry_price > 0 else 0
+
+        counterfactuals = {}
+
+        # 1. Regime-based: What if we avoided this session?
+        session = regime_context.get('session', '')
+        if session == "midday_chop":
+            counterfactuals['avoided_midday_chop'] = {
+                'reason': 'midday_chop is historically loss-prone',
+                'would_avoid_trade': True,
+                'potential_saving': abs(actual_loss) if actual_loss < 0 else 0
+            }
+
+        # 2. Regime-based: What if we avoided high VIX?
+        vix_bucket = regime_context.get('vix_bucket', '')
+        if vix_bucket in ['high', 'extreme']:
+            counterfactuals['avoided_high_vix'] = {
+                'reason': f'VIX in {vix_bucket} regime - higher stop hits',
+                'would_avoid_trade': True,
+                'potential_saving': abs(actual_loss) if actual_loss < 0 else 0
+            }
+
+        # 3. Regime-based: Sector stress?
+        if regime_context.get('sector_under_stress'):
+            counterfactuals['avoided_sector_stress'] = {
+                'reason': 'sector under stress - increased volatility',
+                'would_avoid_trade': True,
+                'potential_saving': abs(actual_loss) if actual_loss < 0 else 0
+            }
+
+        # 4. Time-based: Exit after 30 minutes?
+        if hold_duration_min > 30:
+            # Approximate: if it hit SL after 30 min, it would have also hit in first 30
+            # But if it took longer, tighter exit would have helped
+            counterfactuals['if_exit_at_30min'] = {
+                'reason': 'Time-based exit after 30 minutes holding',
+                'likely_outcome': 'partial loss reduction (would hit SL faster with less time)',
+                'estimated_reduction': '10-20%'
+            }
+
+        # 5. Stop-based: What if SL was tighter?
+        if stop_loss > 0 and entry_price > 0:
+            risk = entry_price - stop_loss
+            tighter_stop = entry_price - (0.5 * risk)  # 0.5R instead of 1.0R
+            counterfactuals['if_tighter_stop_0_5r'] = {
+                'reason': 'Tighter stop at 0.5R instead of 1.0R',
+                'original_sl': round(stop_loss, 2),
+                'tighter_sl': round(tighter_stop, 2),
+                'outcome': 'Higher probability of getting stopped, but smaller loss',
+                'estimated_loss_reduction': '40-50%'
+            }
+
+        # 6. Entry timing: Was it a signal failure?
+        entry_quality = trade_data.get('entry_quality', 'unknown')
+        if entry_quality in ['weak', 'questionable']:
+            counterfactuals['if_stronger_entry_confirmation'] = {
+                'reason': f'Entry signal was {entry_quality}',
+                'would_skip_trade': True,
+                'potential_saving': abs(actual_loss) if actual_loss < 0 else 0
+            }
+
+        # Add metadata
+        if counterfactuals:
+            counterfactuals['_metadata'] = {
+                'simulated_at': 'regime_based_counterfactuals_v2',
+                'actual_loss': round(actual_loss, 2),
+                'hold_duration_min': hold_duration_min,
+                'session': session,
+                'vix_bucket': vix_bucket
+            }
+
+        return counterfactuals
 
 attributor = Attributor()

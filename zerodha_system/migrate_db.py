@@ -21,6 +21,8 @@ NEW_COLUMNS = [
     ("trade_type",         "TEXT"),
     ("shadow_data",        "TEXT"),
     ("learning_metadata",  "TEXT"),
+    # Phase 1A enhancements (v2.3)
+    ("market_window_at_entry", "TEXT"),
 ]
 
 
