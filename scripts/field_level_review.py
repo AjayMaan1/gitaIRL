@@ -118,12 +118,16 @@ COMPRESSION_PASSES = [
     {
         "name": "The Reader",
         "pass_number": 3,
-        "focus": "Coherence and meaning adherence",
+        "focus": "Coherence, meaning adherence, and grounding",
         "directive": (
             "You are a first-time viewer who just saw this reel. Read through "
             "all fields as one continuous experience. Check that the arc makes sense, "
             "that meaning survived the previous two passes, and that a newcomer "
-            "would understand and feel moved."
+            "would understand and feel moved. "
+            "ALSO check grounding: every field should feel like real life, not a lecture hall. "
+            "dailyLifeExample must SHOW a scene (with sensory detail), not explain a concept. "
+            "applyToday must have a trigger moment AND a doable action. "
+            "takeaway must be quotable and screenshot worthy, not a restatement of the summary."
         ),
         "operations": [
             "Read as newcomer: where does clarity break? What confused you?",
@@ -132,6 +136,21 @@ COMPRESSION_PASSES = [
             "Check: meaning adherence to locked meaning after rewrites from Pass 1 and 2.",
             "Check: would a sincere seeker feel this accurately represents the teaching?",
             "If any rewrite from Pass 1/2 broke meaning, flag it and restore.",
+            (
+                "Grounding check on dailyLifeExample: does it SHOW a scene or EXPLAIN a principle? "
+                "If explaining ('This represents...', 'This illustrates...'), rewrite to show the "
+                "moment as a camera would see it. Include at least one sensory detail."
+            ),
+            (
+                "Grounding check on applyToday: does it have a TRIGGER MOMENT ('Next time you...', "
+                "'When you catch yourself...') AND a CONCRETE ACTION (not 'Notice' or 'Observe')? "
+                "If missing trigger, add one. If passive CTA, rewrite with a verb the viewer can do."
+            ),
+            (
+                "Grounding check on takeaway: is it QUOTABLE (would it work on a black background "
+                "as a standalone text) or is it a RESTATEMENT of the summary? If restatement, "
+                "distill into parallel or rhythmic phrasing that sticks."
+            ),
         ],
         "flags_to_catch": [
             "broken_arc",
@@ -140,6 +159,11 @@ COMPRESSION_PASSES = [
             "disconnected_slides",
             "newcomer_confusion",
             "meaning_not_preserved",
+            "daily_life_explains_not_shows",
+            "passive_cta",
+            "no_trigger_moment",
+            "takeaway_restatement",
+            "missing_sensory_detail",
         ],
     },
 ]

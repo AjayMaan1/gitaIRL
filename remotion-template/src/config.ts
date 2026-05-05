@@ -138,8 +138,8 @@ export const VIDEO_CONFIG = {
 
   // Reading speed (words per second)
   READING_SPEED: {
-    english: 2.5,
-    englishExplained: 2.5,
+    english: 2.8,
+    englishExplained: 2.8,
   },
 
   // Ken Burns animation — content-aware motion per slide type

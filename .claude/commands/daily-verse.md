@@ -101,14 +101,22 @@ Something someone could remember all day. Actionable or deeply reflective.
 - "Next time you're paralyzed by 'what if it fails' — do it anyway, and let go of the outcome."
 - "Sit with this: you are not your thoughts, not your body, not your success or failure."
 
-**`simplifiedEnglish`** (per stanza, 40-60 words each)
+**`simplifiedEnglish`** (per stanza, 30-50 words each)
 2-3 punchy sentences per stanza. Each sentence should be a standalone line, not a connected paragraph.
+This renders on screen as word-by-word karaoke at 3.5 wps, so keep it SHORT and SIMPLE.
 
-Classify the verse first:
+RULES:
+- Plain modern English only. Write like a wise friend explaining over coffee, not a scholar lecturing.
+- NO Sanskrit terms (no kṛpayā, no nishkama, no dehatma buddhi, no technical vocabulary)
+- NO commentator names or references (no Prabhupada, no Madhusūdana, no Shankaracharya)
+- NO scholarly analogies from commentaries (no drowning man parable, no rope/snake metaphor)
+- Sanskrit terms and commentator insights belong in captionExpansion, NOT here
+- If the verse is metaphysical, explain the concept in plain words without jargon
+
+Classify the verse:
 - **Mode A (Practical)** — verses about action, duty, ethics, Karma Yoga:
   Use real-life examples. "Think about the last time you did something just to get credit."
   Connect to modern experience. "It's like working on a project but refreshing your inbox every five minutes."
-  Ground in Sanskrit. "The word here is 'nishkama' — action without craving."
 - **Mode B (Metaphysical)** — verses about soul, Brahman, cosmic nature:
   Explain clearly without forcing daily-life parallels.
   "Krishna is saying the soul cannot be cut, burned, wetted, or dried."

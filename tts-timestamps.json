@@ -1,0 +1,166 @@
+{
+  "text": " I was never like that, when I was not, nor you, nor this kingdom, nor we will never be. The soul is eternal, the body dies, the soul dies.",
+  "language": "en",
+  "duration": 14.56,
+  "segments": [
+    {
+      "id": 0,
+      "start": 0.0,
+      "end": 9.34,
+      "text": "I was never like that, when I was not, nor you, nor this kingdom, nor we will never be."
+    },
+    {
+      "id": 1,
+      "start": 9.6,
+      "end": 14.56,
+      "text": "The soul is eternal, the body dies, the soul dies."
+    }
+  ],
+  "words": [
+    {
+      "word": "I",
+      "start": 0.0,
+      "end": 0.48
+    },
+    {
+      "word": "was",
+      "start": 0.48,
+      "end": 0.62
+    },
+    {
+      "word": "never",
+      "start": 0.62,
+      "end": 0.62
+    },
+    {
+      "word": "like",
+      "start": 0.62,
+      "end": 0.94
+    },
+    {
+      "word": "that,",
+      "start": 0.94,
+      "end": 1.02
+    },
+    {
+      "word": "when",
+      "start": 1.94,
+      "end": 2.5
+    },
+    {
+      "word": "I",
+      "start": 2.5,
+      "end": 2.82
+    },
+    {
+      "word": "was",
+      "start": 2.82,
+      "end": 2.94
+    },
+    {
+      "word": "not,",
+      "start": 2.94,
+      "end": 2.94
+    },
+    {
+      "word": "nor",
+      "start": 3.58,
+      "end": 4.12
+    },
+    {
+      "word": "you,",
+      "start": 4.12,
+      "end": 4.34
+    },
+    {
+      "word": "nor",
+      "start": 4.88,
+      "end": 5.8
+    },
+    {
+      "word": "this",
+      "start": 5.8,
+      "end": 6.04
+    },
+    {
+      "word": "kingdom,",
+      "start": 6.04,
+      "end": 6.34
+    },
+    {
+      "word": "nor",
+      "start": 6.88,
+      "end": 7.74
+    },
+    {
+      "word": "we",
+      "start": 7.74,
+      "end": 7.98
+    },
+    {
+      "word": "will",
+      "start": 7.98,
+      "end": 8.52
+    },
+    {
+      "word": "never",
+      "start": 8.52,
+      "end": 8.52
+    },
+    {
+      "word": "be.",
+      "start": 8.52,
+      "end": 9.34
+    },
+    {
+      "word": "The",
+      "start": 9.6,
+      "end": 10.44
+    },
+    {
+      "word": "soul",
+      "start": 10.44,
+      "end": 10.72
+    },
+    {
+      "word": "is",
+      "start": 10.72,
+      "end": 10.94
+    },
+    {
+      "word": "eternal,",
+      "start": 10.94,
+      "end": 11.16
+    },
+    {
+      "word": "the",
+      "start": 11.78,
+      "end": 12.38
+    },
+    {
+      "word": "body",
+      "start": 12.38,
+      "end": 12.6
+    },
+    {
+      "word": "dies,",
+      "start": 12.6,
+      "end": 13.02
+    },
+    {
+      "word": "the",
+      "start": 13.72,
+      "end": 14.06
+    },
+    {
+      "word": "soul",
+      "start": 14.06,
+      "end": 14.34
+    },
+    {
+      "word": "dies.",
+      "start": 14.34,
+      "end": 14.56
+    }
+  ]
+}

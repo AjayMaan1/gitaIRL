@@ -42,7 +42,7 @@ from output_paths import verse_dir, current_verse, list_angles, legacy_date_dir
 # (field_name, min_words, max_words, max_chars_or_None, description)
 FIELD_LIMITS = {
     "hookQuestion":         (4, 18, 80,  "Hook text"),
-    "overallSummary":       (18, 50, None, "English summary (hard ceiling: 55w)"),
+    "overallSummary":       (30, 70, None, "English summary (hard ceiling: 80w)"),
     "takeaway":             (8, 30, None, "Takeaway / outro text"),
     "dailyLifeExample":     (25, 65, None, "Daily life example"),
     "applyToday":           (4, 14, 60,  "Apply today action"),
@@ -111,6 +111,35 @@ PASSIVE_PATTERNS = re.compile(
     r"\b(?:is|are|was|were|been|being|be)\s+(?:\w+ed|shown|known|seen|told|given|made|done|found|left|kept)\b",
     re.IGNORECASE
 )
+
+# Passive CTA patterns — homework instead of action
+PASSIVE_CTA_PATTERNS = [
+    (r"^Notice\b", "Starts with 'Notice' — passive observation, not action"),
+    (r"^Observe\b", "Starts with 'Observe' — passive observation, not action"),
+    (r"^Reflect\b", "Starts with 'Reflect' — introspective homework, not action"),
+    (r"^Be mindful\b", "Starts with 'Be mindful' — too vague to act on"),
+    (r"^Pay attention\b", "Starts with 'Pay attention' — passive observation"),
+    (r"^Consider\b", "Starts with 'Consider' — too passive for a CTA"),
+    (r"^Think about\b", "Starts with 'Think about' — passive, not actionable"),
+    (r"^Remember that\b", "Starts with 'Remember that' — passive, not actionable"),
+]
+
+# Explaining patterns — dailyLifeExample should SHOW, not explain
+EXPLAINING_PATTERNS = [
+    (r"^(?:This|It|The principle|The teaching|The lesson|The idea|The concept)\s+(?:is|means|shows|demonstrates|illustrates|tells|teaches)\b",
+     "Opens with explanation rather than scene-setting"),
+    (r"\b(?:represents|symbolizes|demonstrates|illustrates|exemplifies)\b",
+     "Uses explanatory verb instead of showing action"),
+]
+
+# Unquotable takeaway patterns — preachy or academic framing
+UNQUOTABLE_TAKEAWAY_PATTERNS = [
+    (r"^We should\b", "'We should' — preachy, not quotable"),
+    (r"^It is (?:important|essential|necessary)\b", "'It is important' — academic framing"),
+    (r"^One must\b", "'One must' — formal, not quotable"),
+    (r"^Always remember\b", "'Always remember' — passive instruction"),
+    (r"^The key is\b", "'The key is' — explanatory, not punchy"),
+]
 
 # ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -225,11 +254,11 @@ def check_field_limits(version: int, data: dict) -> tuple:
             warnings.append(f"{_vtag(version)}{label}: {wc} words (guideline {max_w}). Fine if meaning requires it.")
 
         # Hard ceiling for overallSummary — this directly controls reel duration.
-        # 55 words at 3.5 wps = ~16s on screen. Beyond this, the reel gets too long.
-        if field == "overallSummary" and wc > 55:
+        # 80 words at 2.5 wps = ~32s on screen. Beyond this, the reel gets too long.
+        if field == "overallSummary" and wc > 80:
             issues.append(
-                f"{_vtag(version)}{label}: {wc} words exceeds hard ceiling (55). "
-                f"English slide would be ~{wc / 3.5:.0f}s. Move extra content to captionExpansion."
+                f"{_vtag(version)}{label}: {wc} words exceeds hard ceiling (80). "
+                f"English slide would be ~{wc / 2.5:.0f}s. Move extra content to captionExpansion."
             )
 
         if max_c and cc > max_c:
@@ -670,6 +699,80 @@ def check_hook_type_match(version: int, data: dict) -> tuple:
     return issues, warnings
 
 
+# ── Grounding checks (passive CTA, concrete examples, quotable takeaways) ──
+
+
+def check_passive_cta(version, data: dict) -> tuple:
+    """Check that applyToday uses active, concrete actions, not passive observation."""
+    issues = []
+    warnings = []
+
+    for field_name in ("applyToday", "applyTodayEmphasis"):
+        text = data.get(field_name, "")
+        if not text:
+            continue
+        for pattern, reason in PASSIVE_CTA_PATTERNS:
+            if re.search(pattern, text, re.IGNORECASE):
+                issues.append(
+                    f"{_vtag(version)}passive CTA in {field_name}: {reason}. "
+                    f"Text: \"{text[:60]}...\""
+                )
+                break  # one match per field is enough
+
+    return issues, warnings
+
+
+def check_daily_life_concreteness(version, data: dict) -> tuple:
+    """Check that dailyLifeExample shows a scene rather than explains the principle."""
+    issues = []
+    warnings = []
+
+    text = data.get("dailyLifeExample", "")
+    if not text:
+        return issues, warnings
+
+    for pattern, reason in EXPLAINING_PATTERNS:
+        if re.search(pattern, text, re.IGNORECASE):
+            warnings.append(
+                f"{_vtag(version)}dailyLifeExample explains rather than shows: {reason}. "
+                f"Text: \"{text[:60]}...\""
+            )
+            break  # one match is enough
+
+    return issues, warnings
+
+
+def check_takeaway_quotability(version, data: dict) -> tuple:
+    """Check that takeaway is quotable/distilled, not a restatement or preachy framing."""
+    issues = []
+    warnings = []
+
+    takeaway = data.get("takeaway", "")
+    if not takeaway:
+        return issues, warnings
+
+    # Check for unquotable patterns
+    for pattern, reason in UNQUOTABLE_TAKEAWAY_PATTERNS:
+        if re.search(pattern, takeaway, re.IGNORECASE):
+            warnings.append(
+                f"{_vtag(version)}takeaway uses unquotable framing: {reason}. "
+                f"Text: \"{takeaway[:60]}...\""
+            )
+            break
+
+    # Check for restatement of summary
+    summary = data.get("overallSummary", "")
+    if summary and takeaway:
+        sim = similarity(takeaway, summary)
+        if sim > 0.50:
+            warnings.append(
+                f"{_vtag(version)}takeaway appears to restate the summary "
+                f"(similarity {sim:.0%}). Distill into sharper, quotable phrasing."
+            )
+
+    return issues, warnings
+
+
 # ── Semantic checks (13-15) ────────────────────────────────────────────────
 
 def check_applytoday_fidelity(version, data: dict, verse_data: dict) -> tuple:
@@ -1086,6 +1189,19 @@ def main():
 
         # 6. Hook type structural match
         i, w = check_hook_type_match(v, data)
+        all_issues.extend(i)
+        all_warnings.extend(w)
+
+        # 6b. Grounding checks: passive CTA, concrete examples, quotable takeaways
+        i, w = check_passive_cta(v, data)
+        all_issues.extend(i)
+        all_warnings.extend(w)
+
+        i, w = check_daily_life_concreteness(v, data)
+        all_issues.extend(i)
+        all_warnings.extend(w)
+
+        i, w = check_takeaway_quotability(v, data)
         all_issues.extend(i)
         all_warnings.extend(w)
 

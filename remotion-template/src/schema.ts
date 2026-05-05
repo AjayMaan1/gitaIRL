@@ -67,6 +67,7 @@ export const GitaVersePropsSchema = z.object({
   applyToday: z.string(),
   applyTodayContext: z.string().optional(),
   applyTodayEmphasis: z.string().optional(),
+  showApplyTodayLabel: z.boolean().optional(),
   imageSet: z.array(z.string()),
   englishImages: z.array(z.string()).optional(),
   theme: z.enum(["saffron", "gold", "blue", "teal", "purple", "crimson"]),

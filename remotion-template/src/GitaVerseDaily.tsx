@@ -528,6 +528,7 @@ const SlideRenderer: React.FC<{
             applyToday={props.applyToday}
             applyTodayContext={props.applyTodayContext}
             applyTodayEmphasis={props.applyTodayEmphasis}
+            showLabel={props.showApplyTodayLabel !== false}
             theme={theme}
           />
         );

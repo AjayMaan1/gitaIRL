@@ -111,7 +111,9 @@ EXPERT_PANEL = [
             "boring_middle",
             "drop_off_risk",
             "low_shareability",
-            "generic_messaging"
+            "generic_messaging",
+            "takeaway_restatement",
+            "not_screenshot_worthy",
         ]
     },
     {
@@ -121,15 +123,29 @@ EXPERT_PANEL = [
         "weight": 0.15,
         "focus": "Relatability to modern life, practical integration, clarity for seekers",
         "criteria": {
-            "relatability": "Does this connect to actual lived experience of modern professionals/seekers? (1-10)",
-            "practical_clarity": "Can I apply this teaching today without confusion? Is the CTA clear and doable? (1-10)"
+            "relatability": (
+                "Does this feel like something I've LIVED, or something I should KNOW? "
+                "Score 9-10 if I can point to the exact moment this happened to me this week. "
+                "Score 5-6 if I understand it intellectually but can't locate it in my life. "
+                "Score 1-4 if it reads like a textbook or lecture. (1-10)"
+            ),
+            "practical_clarity": (
+                "Score the applyToday specifically: Does it have a TRIGGER MOMENT (when to do it) "
+                "AND a CONCRETE ACTION (what to do)? Score 9-10 if I know exactly the next situation "
+                "where I'd use this and what I'd do differently. Score 5-6 if I understand the idea "
+                "but wouldn't remember to apply it. Score 1-4 if it's passive observation "
+                "('Notice...', 'Observe...', 'Reflect...'). (1-10)"
+            ),
         },
         "flags_to_watch": [
             "too_abstract",
             "disconnected_from_reality",
             "vague_advice",
             "assumes_monk_lifestyle",
-            "gatekeeping_language"
+            "gatekeeping_language",
+            "passive_cta",
+            "no_trigger_moment",
+            "abstract_daily_life",
         ]
     },
     {
@@ -140,14 +156,21 @@ EXPERT_PANEL = [
         "focus": "Beginner comprehension, zero-knowledge accessibility, immediate value",
         "criteria": {
             "beginner_clarity": "Can someone with ZERO Gita knowledge understand this? No unexplained terms? (1-10)",
-            "immediate_value": "Does this offer something useful even if I never read the Gita? (1-10)"
+            "immediate_value": (
+                "Two sub-scores to consider: "
+                "(a) UNDERSTANDING: do I get what this is saying? (clarity) "
+                "(b) USABILITY: could I DO something different today because of this? (action) "
+                "Score 9-10 only if BOTH are true. Score 7-8 if I understand but can't act on it. "
+                "Score 5-6 if it's interesting but I'll forget it in 5 minutes. (1-10)"
+            ),
         },
         "flags_to_watch": [
             "insider_language",
             "unexplained_concepts",
             "requires_prior_knowledge",
             "preachy_tone",
-            "no_standalone_value"
+            "no_standalone_value",
+            "understand_but_cant_use",
         ]
     },
     {

@@ -48,6 +48,35 @@ Every field in every variant must be traceable to the locked meaning:
 - **dailyLifeExample**: Must illustrate the same principle, not a different one
 - **applyToday**: Must be an action that enacts the universalPrinciple
 
+## Grounding Rules (Lived-Experience Standard)
+
+Every piece of viewer-facing content must pass the "kitchen at midnight" test: could you overhear this being said in a real moment of someone's life?
+
+### Hook Grounding
+- Every hook type must reference a recognizable daily action or feeling, not abstract concepts
+- The verse's tension is the engine; the viewer's Tuesday afternoon is the fuel
+- If a hook sounds like it belongs on a lecture stage, it needs rewriting
+- Both structural rules AND grounding rules must be satisfied
+
+### dailyLifeExample: Show, Don't Explain
+- SHOW the moment as a camera would see it, don't EXPLAIN what the principle means
+- Include at least one sensory detail (what it looks, sounds, or feels like)
+- The reader must SEE a specific person from their own life
+- BAD: "That friend who reads self help books but never changes." (explains)
+- GOOD: "That friend who highlights every page of Atomic Habits. Dog eared, tabbed, annotated. Still hits snooze six times every morning." (shows)
+
+### applyToday: Trigger + Action
+- Every CTA must include: (1) a trigger moment, when to do it, and (2) a concrete action, what to do
+- BANNED: "Notice...", "Observe...", "Reflect on...", "Be mindful of...", "Consider...", "Think about..."
+- REQUIRED: specific trigger ("Next time you...") + doable action or sharp question
+- Test: if the viewer does this, will something DIFFERENT happen in the next 5 minutes?
+
+### takeaway: Quotable Standard
+- Must work as a standalone line on a black background
+- Rhythm and parallel structure matter: short sentences land harder
+- Must be distilled wisdom, not a restatement of the summary
+- Test: would someone screenshot this and send it to a friend at 1 AM?
+
 ## 3 Integrity Checks
 
 Run on every variant before publishing:
@@ -123,7 +152,7 @@ Generate variants constrained to locked meaning (Stage 3)
     |
 Expert panel review with Meaning Guardian veto (Stage 4)
     |
-3-pass compression: Surgeon > Poet > Reader (Stage 5)
+3-pass compression: Surgeon > Poet > Reader+Grounding (Stage 5)
     |
 QA with 3 integrity checks (Stage 6)
     |

@@ -311,6 +311,11 @@ Generate content for a 9:16 vertical reel with these fields:
    - Must match the {angle} angle specifically
    - NEVER: "This verse teaches us..." or "In the Bhagavad Gita..."
    - Must work standalone without Gita context
+   - Must be grounded in a moment the viewer has LIVED, not a concept they should KNOW.
+     Test: could you overhear this at a coffee shop, in a group chat, or on a late night drive?
+     If it sounds like a lecture stage or a philosophy podcast intro, rewrite it.
+   - The verse tension is your engine, but the viewer's Tuesday afternoon is your fuel.
+     Surface the tension through THEIR experience, not through the verse's vocabulary.
 
 2. **overallSummary** (2-3 sentences, STRICT 35-50 word limit)
    - This text appears word-by-word on screen at 3.5 words/second
@@ -319,34 +324,52 @@ Generate content for a 9:16 vertical reel with these fields:
    - Deliver ONLY the verse teaching: what the speaker says and what it means
    - Do NOT include life examples, philosophical extensions, or lists of analogies
    - Life examples belong in dailyLifeExample. Philosophy belongs in takeaway.
-   - Plain English, direct, modern language
+   - Plain English, direct, modern language. Write like you're explaining to a friend, not a student.
+   - NO Sanskrit terms (no kṛpayā, no dehatma buddhi, no technical vocabulary)
+   - NO commentator names or references (no Prabhupada, no Madhusūdana, no Shankaracharya)
+   - NO scholarly analogies from commentaries (no drowning man parable, no rope/snake analogy)
+   - Sanskrit terms and commentator insights belong in captionExpansion, NOT here
    - If the verse has multiple ideas, pick the ONE most powerful
+   - This slide should feel like a wise friend telling you something over coffee, not a lecture
 
 3. **takeaway** (1-2 bold sentences that land with impact)
    - Must be derivable from the universal principle
-   - Actionable or deeply reflective
-   - Something memorable for the day
-   - Better to be clear than compressed
+   - Must be the kind of line someone screenshots and sends to a friend at 1 AM
+   - Test: would this work as a standalone text on a black background?
+   - Rhythm matters: short sentences land harder. Parallel structure sticks.
+   - BAD: "We should remember that our actions define us more than our intentions." (restatement, passive, forgettable)
+   - GOOD: "Your intentions comfort you. Your actions define you." (quotable, parallel, screenshot worthy)
+   - Better to be sharp than comprehensive
 
-4. **dailyLifeExample** (2-3 sentences, STRICT 35-50 word limit, {angle} focus, be vivid and specific)
+4. **dailyLifeExample** (2-3 sentences, STRICT 35-50 word limit, {angle} focus, be visceral)
    - Must illustrate the same principle as the anchor meaning, not a different one
    - This text may appear word-by-word on screen at 3.5 words/second
    - Over 50 words = the dailyLife slide alone exceeds 15 seconds
-   - Hyper-specific modern scenario
+   - SHOW the moment, don't EXPLAIN the principle
+   - Include at least ONE sensory detail: what does the moment look, sound, or feel like?
    - Use archetypal characters: "That friend who...", "Your coworker who..."
-   - Triggers share instinct (tag-a-friend psychology)
-   - Paint a picture the viewer can SEE in their mind
+   - BAD: "That friend who reads every self help book but never changes." (explains)
+   - GOOD: "That friend who highlights every page of Atomic Habits. Dog eared, tabbed, annotated. Still hits snooze six times every morning." (shows)
+   - Test: does the reader SEE a specific person in their life? Can they picture the scene?
+   - Triggers share instinct (tag a friend psychology)
 
-5. **applyTodayContext** (1 sentence, the setup that frames the emphasis)
-   - Sets up the emotional context before the key phrase
-   - Ends naturally before the punch (e.g., "Next time you are not ready,")
+5. **applyTodayContext** (1 sentence, the trigger moment that activates the action)
+   - Must specify WHEN this applies: a trigger moment from daily life
+   - Pattern: "Next time you [specific recognizable trigger],"
+   - The trigger must be something that happens at least weekly (not rare events)
+   - BAD: "When you reflect on your choices," (passive, no trigger)
+   - GOOD: "Next time you open your mouth to give advice nobody asked for,"
    - This renders smaller and muted on screen, it is the runway not the landing
 
-6. **applyTodayEmphasis** (1 sentence, the key question or directive that hits hardest)
+6. **applyTodayEmphasis** (1 sentence, the concrete action or sharp question)
    - MUST start with a capital letter
-   - The line viewers remember and screenshot
-   - Often a question ("Am I explaining or am I avoiding?")
-   - Or a sharp directive ("Stop performing wisdom. Start living it.")
+   - MUST be something the viewer can DO in under 60 seconds, or a question that changes what they do next
+   - BANNED: "Notice...", "Observe...", "Reflect on...", "Be mindful of...", "Pay attention to...", "Consider...", "Think about...", "Remember that..."
+   - PREFERRED patterns:
+     * Sharp question: "Is this my voice or my fear talking?"
+     * Concrete action: "Close your mouth. Let them figure it out."
+     * Stop doing: "Stop explaining yourself to people who didn't ask."
+   - Test: if the viewer does this, will something DIFFERENT happen in the next 5 minutes? If nothing changes, the CTA is too passive.
    - This renders LARGE and BOLD on screen, it is the visual anchor
 
 7. **captionExpansion** (3-6 sentences, optional but encouraged)

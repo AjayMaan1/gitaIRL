@@ -49,28 +49,45 @@ HOOK_TYPES = {
         "label": "Paradox/Contradiction",
         "description": "Two truths that seem incompatible. Brain can't resolve it, so it stays.",
         "examples": [
-            "Krishna tells a warrior to fight. Then tells him to detach from fighting.",
-            "The Gita says do everything. And want nothing.",
+            "You rehearsed exactly what to say. Then said yes to everything anyway.",
+            "You check your phone 300 times a day but call yourself disciplined.",
         ],
         "structural_cue": "Must contain two ideas in tension separated by a turn (but, yet, then, and yet).",
+        "grounding_rule": (
+            "Both sides of the paradox must reference recognizable daily actions or feelings, "
+            "not abstract concepts. BAD: 'Do everything and want nothing.' "
+            "GOOD: 'You check your phone 300 times a day but call yourself disciplined.'"
+        ),
     },
     "pattern_interrupt": {
         "label": "Pattern Interrupt",
         "description": "Bold claim that challenges what the viewer assumes. Not a question, a declaration.",
         "examples": [
-            "You've been meditating wrong your entire life.",
-            "Detachment doesn't mean not caring. It means caring without gripping.",
+            "You don't have a discipline problem. You have a rest problem.",
+            "The person you're trying to forgive hasn't crossed your mind in weeks. You're forgiving yourself.",
         ],
         "structural_cue": "Must be a declarative statement that contradicts a common belief.",
+        "grounding_rule": (
+            "The assumption being challenged must be one the viewer acted on today. "
+            "Name the specific behavior, not the belief. "
+            "BAD: 'Detachment is misunderstood.' "
+            "GOOD: 'You don't have a discipline problem. You have a rest problem.'"
+        ),
     },
     "confession": {
         "label": "Confession/Vulnerability",
         "description": "First-person admission. Authenticity signal that builds trust instantly.",
         "examples": [
-            "I spent 3 years trying to control outcomes. This verse showed me why.",
-            "I used to think surrender meant giving up. I was wrong.",
+            "I checked my ex's profile at 2 AM and told myself it was closure. It wasn't.",
+            "I rehearsed that apology for a week. Then swallowed it over coffee and said 'I'm fine.'",
         ],
         "structural_cue": "Must use first-person ('I') and admit a past mistake, struggle, or shift.",
+        "grounding_rule": (
+            "The admission must reference a specific moment with sensory detail "
+            "(time, place, what you did), not a generalized realization. "
+            "BAD: 'I used to think surrender meant giving up.' "
+            "GOOD: 'I rehearsed that apology for a week. Then swallowed it over coffee and said I'm fine.'"
+        ),
     },
     "micro_scenario": {
         "label": "Micro-Scenario (Mirror)",
@@ -80,78 +97,133 @@ HOOK_TYPES = {
             "You said yes to something you wanted to say no to. Again.",
         ],
         "structural_cue": "Must describe a specific, vivid moment using present tense or second person ('you').",
+        "grounding_rule": (
+            "Already grounded by definition. Ensure at least one sensory detail "
+            "(sound, sight, physical sensation). The scene must feel like a photograph, "
+            "not a description. BAD: 'You feel anxious at work.' "
+            "GOOD: '3 AM. You can't sleep. Your brain is replaying that conversation from six months ago.'"
+        ),
     },
     "open_question": {
         "label": "Provocative Open Question",
         "description": "Question with no obvious answer. Forces internal dialogue. Never yes/no.",
         "examples": [
-            "What if the thing you're chasing was never going to make you happy?",
-            "When was the last time you did something without needing it to work out?",
+            "When was the last time you did something without checking if anyone noticed?",
+            "What would you do differently if nobody could see the results?",
         ],
         "structural_cue": "Must be a question that cannot be answered with yes or no. Starts with what/when/why/how.",
+        "grounding_rule": (
+            "The question must reference a situation the viewer faced this week, "
+            "not a timeless philosophical puzzle. "
+            "BAD: 'What is the nature of true happiness?' "
+            "GOOD: 'When was the last time you did something without checking if anyone noticed?'"
+        ),
     },
     "direct_address": {
         "label": "Direct Address/Callout",
         "description": "'This is for you' targeting. Viewer self-selects. Strong share/tag trigger.",
         "examples": [
-            "This is for anyone who stayed too long in something they outgrew.",
-            "If you've ever chosen comfort over growth, this verse is about you.",
+            "This is for anyone who rehearses conversations in the shower that will never happen.",
+            "If you've ever stayed up rewriting a text you were never going to send, keep watching.",
         ],
         "structural_cue": "Must address the viewer directly with 'this is for' or 'if you've ever' framing.",
+        "grounding_rule": (
+            "The 'you' being called out must be identifiable by a specific recent behavior, "
+            "not a personality type. "
+            "BAD: 'This is for overthinkers.' "
+            "GOOD: 'This is for anyone who rehearses conversations in the shower that will never happen.'"
+        ),
     },
     "counterintuitive": {
         "label": "Counterintuitive Wisdom",
         "description": "Advice that sounds wrong but is right. Stops the scroll through confusion.",
         "examples": [
-            "The most productive thing you can do today is stop trying.",
-            "Doing nothing is harder than doing everything. That's the point.",
+            "Stop trying to be a better person. Start being an honest one.",
+            "The most productive thing you can do today is close your laptop.",
         ],
         "structural_cue": "Must present advice that seems backwards or contradictory on first read.",
+        "grounding_rule": (
+            "The 'wrong sounding' advice must be stated as a concrete action someone can "
+            "take today, not a principle to understand. "
+            "BAD: 'Attachment is the root of suffering.' "
+            "GOOD: 'Stop trying to be a better person. Start being an honest one.'"
+        ),
     },
     "cliffhanger": {
         "label": "Unfinished Thought / Cliffhanger",
         "description": "Incomplete sentence. Brain demands closure. Must watch to finish.",
         "examples": [
-            "There's one line in the Gita that explains why every relationship you've had...",
-            "The reason you can't stop overthinking has nothing to do with your mind...",
+            "The reason you keep attracting the same type of person has nothing to do with them...",
+            "That thing you keep putting off? The delay isn't laziness, it's...",
         ],
         "structural_cue": "Must end with an ellipsis or incomplete thought that demands continuation.",
+        "grounding_rule": (
+            "The unfinished thought must reference a specific modern situation, "
+            "not an abstract teaching. The viewer should see their own life in the incomplete sentence. "
+            "BAD: 'The ancient wisdom reveals that the nature of the soul...' "
+            "GOOD: 'That thing you keep putting off? The delay isn't laziness, it's...'"
+        ),
     },
     "nobody_talks": {
         "label": "'Nobody Talks About This'",
         "description": "Insider knowledge signal. 'You're about to learn something hidden.'",
         "examples": [
-            "Nobody talks about what Krishna says right after 'do your duty.'",
-            "Everyone quotes this verse. Almost nobody reads the next line.",
+            "Everyone says 'just let go.' Nobody tells you what to do with your hands after.",
+            "Most people share this verse as motivation. They skip the part that actually hurts.",
         ],
         "structural_cue": "Must reference hidden/overlooked/misunderstood information using 'nobody/everyone/most people'.",
+        "grounding_rule": (
+            "The 'hidden thing' must connect to a recognizable daily experience, "
+            "not just an overlooked textual detail. "
+            "BAD: 'Nobody reads the Sanskrit commentary on this verse.' "
+            "GOOD: 'Everyone says just let go. Nobody tells you what to do with your hands after.'"
+        ),
     },
     "statistical_anchor": {
         "label": "Statistical/Factual Anchor",
         "description": "Social proof plus curiosity. Numbers and names stop the scroll.",
         "examples": [
-            "This one verse has been quoted by Oppenheimer, Einstein, and Thoreau.",
-            "5,000 years old. 700 verses. And this one line changes how you see failure.",
+            "You make roughly 35,000 decisions a day. This verse says only one of them matters.",
+            "Oppenheimer quoted this verse before the first nuclear test. He wasn't talking about war.",
         ],
         "structural_cue": "Must contain a specific number, name, or verifiable fact.",
+        "grounding_rule": (
+            "The number or fact must connect to a behavior or experience the viewer recognizes, "
+            "not just an impressive credential. "
+            "BAD: '5,000 years old. 700 verses.' "
+            "GOOD: 'You make roughly 35,000 decisions a day. This verse says only one of them matters.'"
+        ),
     },
     "emotional_timestamp": {
         "label": "Emotional Timestamp",
         "description": "Names a feeling the viewer has but hasn't articulated. Deep mirror.",
         "examples": [
-            "At some point you stopped believing you deserved peace. This verse is about that moment.",
-            "That quiet ache of knowing you're capable of more but choosing safety instead.",
+            "That 10 PM silence after everyone leaves and you finally hear what you've been avoiding.",
+            "The moment you realized you've been performing confidence, not feeling it.",
         ],
         "structural_cue": "Must name a specific, unarticulated emotional state or inner experience.",
+        "grounding_rule": (
+            "The feeling must be tied to a specific moment "
+            "(the quiet drive home, the 2 AM phone check, the shower thought), "
+            "not described as a general emotional state. "
+            "BAD: 'That quiet ache of knowing you're capable of more.' "
+            "GOOD: 'That 10 PM silence after everyone leaves and you finally hear what you've been avoiding.'"
+        ),
     },
     "what_if_reframe": {
         "label": "'What If' Reframe",
         "description": "Reframes a negative as neutral or positive. Psychological shift.",
         "examples": [
-            "What if your anxiety isn't a problem to solve but a signal to listen to?",
-            "What if the restlessness you feel is not weakness but readiness?",
+            "What if the knot in your stomach before that meeting isn't fear but preparation?",
+            "What if you're not stuck? What if you're just between versions of yourself?",
         ],
         "structural_cue": "Must start with 'What if' and reframe something typically seen as negative.",
+        "grounding_rule": (
+            "The 'what if' must reframe something the viewer did or felt today, "
+            "not a general human condition. "
+            "BAD: 'What if suffering is the path to wisdom?' "
+            "GOOD: 'What if the knot in your stomach before that meeting isn't fear but preparation?'"
+        ),
     },
 }
 
@@ -362,15 +434,19 @@ def get_hook_type_prompt_block(hook_type: str) -> str:
 
     examples_str = "\n".join(f'  - "{ex}"' for ex in defn["examples"])
 
+    grounding = defn.get("grounding_rule", "")
+    grounding_block = f"\nGrounding rule: {grounding}" if grounding else ""
+
     return f"""**Hook Type: {defn['label']}**
 Mechanism: {defn['description']}
-Structural rule: {defn['structural_cue']}
+Structural rule: {defn['structural_cue']}{grounding_block}
 
 Examples of this hook type:
 {examples_str}
 
-Your hookQuestion MUST follow this exact structural pattern. If it doesn't match
-the structural rule above, rewrite it until it does."""
+Your hookQuestion MUST pass both the structural rule AND the grounding rule.
+If it sounds like it could be said from a lecture stage, rewrite it
+until it sounds like it was overheard in someone's kitchen at midnight."""
 
 
 # ── CLI ──────────────────────────────────────────────────────────────────────

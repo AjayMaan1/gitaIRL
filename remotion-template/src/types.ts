@@ -47,6 +47,7 @@ export interface GitaVerseProps extends Record<string, unknown> {
   applyToday: string;
   applyTodayContext?: string;
   applyTodayEmphasis?: string;
+  showApplyTodayLabel?: boolean;
   imageSet: string[];
   englishImages?: string[];
   theme: ThemeName;

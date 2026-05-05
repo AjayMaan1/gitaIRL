@@ -14,6 +14,7 @@ interface ApplyTodaySlideProps {
   applyToday: string;
   applyTodayContext?: string;
   applyTodayEmphasis?: string;
+  showLabel?: boolean;
   theme: ThemeColors;
 }
 
@@ -33,6 +34,7 @@ export const ApplyTodaySlide: React.FC<ApplyTodaySlideProps> = ({
   applyToday,
   applyTodayContext,
   applyTodayEmphasis,
+  showLabel = true,
   theme,
 }) => {
   const frame = useCurrentFrame();
@@ -95,6 +97,7 @@ export const ApplyTodaySlide: React.FC<ApplyTodaySlideProps> = ({
           padding: `${VIDEO_CONFIG.SPACING.slideTop}px ${VIDEO_CONFIG.SPACING.slideHorizontal}px ${VIDEO_CONFIG.SPACING.slideBottom}px ${VIDEO_CONFIG.SPACING.slideHorizontal}px`,
         }}
       >
+        {showLabel && (
         <div
           style={{
             opacity: labelOp,
@@ -127,6 +130,7 @@ export const ApplyTodaySlide: React.FC<ApplyTodaySlideProps> = ({
             }}
           />
         </div>
+        )}
         <div
           style={{
             opacity: textOp,
@@ -160,6 +164,7 @@ export const ApplyTodaySlide: React.FC<ApplyTodaySlideProps> = ({
       }}
     >
       {/* "TRY THIS TODAY" header */}
+      {showLabel && (
       <div
         style={{
           opacity: labelOp,
@@ -175,6 +180,7 @@ export const ApplyTodaySlide: React.FC<ApplyTodaySlideProps> = ({
       >
         TRY THIS TODAY
       </div>
+      )}
 
       {/* Context text — muted, italic, smaller */}
       <div
