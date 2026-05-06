@@ -4,6 +4,8 @@ from typing import List, Dict
 from concurrent.futures import ThreadPoolExecutor
 from .nse_announcement import NSEAnnouncementHarvester
 from .sebi_bulk_deal import NSEBulkDealHarvester
+from .delivery_harvester import DeliveryHarvester
+from .fno_harvester import FnOHarvester
 from .news_harvester import NewsHarvester
 from .twitter_harvester import TwitterHarvester
 from .reddit_harvester import RedditHarvester
@@ -20,6 +22,8 @@ class AlphaHarvester:
         self.harvesters = [
             NSEAnnouncementHarvester(),
             NSEBulkDealHarvester(),
+            DeliveryHarvester(),
+            FnOHarvester(),
             NewsHarvester(),
             TwitterHarvester(),
             RedditHarvester()
@@ -45,6 +49,6 @@ class AlphaHarvester:
                     logger.error(f"Harvester execution failed: {e}")
                     
         idea_queue.add_signals(all_signals)
-        logger.info(f"Alpha Intelligence Scan Complete. Total active ideas: {len(idea_queue.ideas)}")
+        logger.info(f"Alpha Intelligence Scan Complete ({len(self.harvesters)} harvesters). Total active ideas: {len(idea_queue.ideas)}")
 
 alpha_harvester = AlphaHarvester()

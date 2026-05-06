@@ -484,7 +484,20 @@ def generate_recommendations(execute_paper_trades=False):
                 )
 
     paper_broker.print_portfolio()
-    print("\n" + "="*60 + "\n Disclaimer: Not financial advice. \n" + "="*60 + "\n")
+
+    # Wire tournament into signal flow
+    try:
+        from tournament_trigger import tournament_trigger
+        features_by_symbol = {
+            pick['symbol']: {"close": pick['cmp'], "volume": pick.get('volume', 0)}
+            for pick in intraday_picks
+            if pick['score'] >= trade_threshold
+        }
+        if features_by_symbol:
+            logger.info(f"🎯 Firing tournament for {len(features_by_symbol)} symbols ({risk_regime})")
+            tournament_trigger.fire_if_signals(risk_regime, features_by_symbol)
+    except Exception as e:
+        logger.error(f"Tournament trigger error: {e}", exc_info=True)
 
     print("\n" + "="*60)
     print("Disclaimer: Not financial advice. For educational purposes only.")
@@ -497,7 +510,7 @@ if __name__ == "__main__":
         from execution.paper_broker import paper_broker
         print("Running EOD portfolio update...")
         paper_broker.eod_update()
-    elif "--dashboard" in sys.argv:
+    elif "--serve" in sys.argv or "--dashboard" in sys.argv:
         import uvicorn
         print("Starting dashboard at http://localhost:8000  (Ctrl+C to stop)")
         uvicorn.run("dashboard.app:app", host="0.0.0.0", port=8000, reload=False)

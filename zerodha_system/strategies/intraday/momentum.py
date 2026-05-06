@@ -34,16 +34,51 @@ def _load_all_params() -> dict:
 
 def _get_symbol_params(symbol: str) -> dict:
     """
-    Returns per-symbol WMA/RSI params from the symbol_parameters table.
-    Falls back to defaults {fast:9, slow:21, rsi_entry:55} if no record exists.
-    Uses an in-memory cache refreshed every 24 hours to avoid per-scan DB hits.
+    3-tier strategy lookup (priority order):
+    1. strategy_assignments → strategy_configs (promoted Idea Harvester)
+    2. symbol_parameters (Parameter Harvester tuned values)
+    3. _DEFAULT_PARAMS (9/21 EMA fallback)
+    Uses in-memory cache refreshed every 24 hours.
     """
     global _PARAM_CACHE, _PARAM_CACHE_TTL
     now = datetime.utcnow()
+
+    # Tier 1: Check for promoted Idea Harvester strategy
+    try:
+        from core.database import SessionLocal
+        from core.models import StrategyAssignment, StrategyConfig
+        import json
+
+        session = SessionLocal()
+        try:
+            assignment = session.query(StrategyAssignment).filter_by(
+                symbol=symbol, active=True
+            ).first()
+            if assignment:
+                config = session.query(StrategyConfig).filter_by(
+                    strategy_id=assignment.strategy_id
+                ).order_by(StrategyConfig.id.desc()).first()
+                if config:
+                    strategy_config = json.loads(config.config_json or "{}")
+                    logger.info(f"Using promoted strategy for {symbol}: v{config.version}")
+                    return strategy_config
+        finally:
+            session.close()
+    except Exception as e:
+        logger.debug(f"Tier 1 strategy lookup failed: {e}")
+
+    # Tier 2: Use cached Parameter Harvester results
     if _PARAM_CACHE_TTL is None or (now - _PARAM_CACHE_TTL).total_seconds() > _PARAM_CACHE_TTL_HOURS * 3600:
         _PARAM_CACHE = _load_all_params()
         _PARAM_CACHE_TTL = now
-    return _PARAM_CACHE.get(symbol, _DEFAULT_PARAMS)
+
+    if symbol in _PARAM_CACHE:
+        logger.debug(f"Using Parameter Harvester tuned params for {symbol}")
+        return _PARAM_CACHE[symbol]
+
+    # Tier 3: Fallback to defaults
+    logger.debug(f"Using default params for {symbol}")
+    return _DEFAULT_PARAMS
 
 
 def get_market_window() -> str:

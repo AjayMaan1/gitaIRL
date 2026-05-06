@@ -4,11 +4,14 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse
+from apscheduler.schedulers.background import BackgroundScheduler
 from core.models import PaperTrade
 from core.database import SessionLocal
 from backtesting.runner import run_backtest
 from backtesting.optimizer import optimizer
 from harvesters.idea_queue import idea_queue
+from harvesters.orchestrator import alpha_harvester
+from scheduler.daily_runner import register_jobs
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +21,17 @@ SWING_CHECK_INTERVAL = 30     # seconds — swing/layer3 trades
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Start APScheduler in background (non-blocking)
+    scheduler = BackgroundScheduler(timezone="Asia/Kolkata")
+    register_jobs(scheduler)
+    scheduler.start()
+    logger.info("🎯 APScheduler started (all 7 jobs + harvesters)")
+
+    # Fire harvesters once immediately on startup (don't wait 30 min)
+    asyncio.create_task(asyncio.to_thread(alpha_harvester.run_all))
+    logger.info("🌾 Alpha Harvester firing on startup...")
+
+    # Existing trade checker loops
     tasks = [
         asyncio.create_task(_trade_checker_loop("INTRADAY", INTRADAY_CHECK_INTERVAL)),
         asyncio.create_task(_trade_checker_loop("SWING", SWING_CHECK_INTERVAL)),
@@ -25,6 +39,8 @@ async def lifespan(app: FastAPI):
     yield
     for t in tasks:
         t.cancel()
+    scheduler.shutdown(wait=False)
+    logger.info("Dashboard shutdown complete")
 
 
 app = FastAPI(title="Paper Trading Dashboard", lifespan=lifespan)

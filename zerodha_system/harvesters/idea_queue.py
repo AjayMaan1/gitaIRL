@@ -1,52 +1,108 @@
 import logging
-from typing import List, Dict
+import math
+from typing import List, Dict, Optional
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 logger = logging.getLogger(__name__)
 
+TTL_BY_TYPE = {
+    "EARNINGS_BEAT": 72,
+    "DELIVERY_PCT": 72,
+    "BULK_DEAL": 48,
+    "SMART_MONEY": 48,
+    "BLOCK_DEAL": 48,
+    "PCR_OI": 4,
+    "CORP_ACTION": 120,
+    "NEWS": 2,
+    "SOCIAL": 0.75,
+}
+DEFAULT_TTL = 4
+
+
+@dataclass
+class Signal:
+    """Enhanced signal with quality metrics and freshness decay."""
+    symbol: str
+    signal_type: str
+    raw_confidence: float
+    source_reliability: float
+    data_quality: float
+    source_latency_min: int
+    is_confirmed: bool = False
+    title: str = ""
+    details: str = ""
+
+    @property
+    def effective_confidence(self) -> float:
+        """Confidence after applying all quality and freshness factors."""
+        ttl_hours = TTL_BY_TYPE.get(self.signal_type, DEFAULT_TTL)
+        freshness_decay = math.exp(-self.source_latency_min / (ttl_hours * 60))
+        return (
+            self.raw_confidence
+            * self.source_reliability
+            * self.data_quality
+            * freshness_decay
+        )
+
+
 class IdeaQueue:
     """
     Central queue for managing raw signals (Ideas).
-    Handles de-duplication and aging out of old signals.
+    Handles de-duplication, per-type TTL, and quality scoring.
     """
-    
+
     def __init__(self, ttl_hours: int = 4):
-        self.ideas = [] # List of raw signal dicts
+        self.ideas = []
         self.ttl_hours = ttl_hours
-        self.seen_keys = {} # (symbol, signal_type, title) -> expiry_time
+        self.seen_keys = {}
 
     def add_signals(self, signals: List[Dict]):
+        """Add signals to queue. Supports both raw dicts and Signal dataclass objects."""
         now = datetime.now()
         added_count = 0
-        
+
         for s in signals:
-            key = (s['symbol'], s['signal_type'], s['title'])
-            
-            # De-duplication check
+            if isinstance(s, Signal):
+                signal_type = s.signal_type
+                symbol = s.symbol
+                title = s.title
+                key = (symbol, signal_type, title)
+            else:
+                key = (s.get('symbol'), s.get('signal_type'), s.get('title'))
+                signal_type = s.get('signal_type')
+
             if key in self.seen_keys:
                 if now < self.seen_keys[key]:
                     continue
-            
-            # Add to queue
+
             self.ideas.append(s)
-            self.seen_keys[key] = now + timedelta(hours=self.ttl_hours)
+
+            ttl = TTL_BY_TYPE.get(signal_type, DEFAULT_TTL)
+            self.seen_keys[key] = now + timedelta(hours=ttl)
             added_count += 1
-            
-        # Cleanup old signals
+
         self._cleanup()
-        
+
         if added_count > 0:
             logger.info(f"Added {added_count} new ideas to the queue.")
 
     def get_ideas_for_symbol(self, symbol: str) -> List[Dict]:
         """Returns all active catalysts for a given symbol."""
-        return [i for i in self.ideas if i['symbol'] == symbol.upper()]
+        result = []
+        for i in self.ideas:
+            if isinstance(i, Signal):
+                if i.symbol == symbol.upper():
+                    result.append(i)
+            else:
+                if i.get('symbol') == symbol.upper():
+                    result.append(i)
+        return result
 
     def _cleanup(self):
         """Removes expired items from seen_keys."""
         now = datetime.now()
         self.seen_keys = {k: v for k, v in self.seen_keys.items() if v > now}
-        # Note: We keep the full list in self.ideas for the session, 
-        # but in a real app we'd purge this too.
+
 
 idea_queue = IdeaQueue()

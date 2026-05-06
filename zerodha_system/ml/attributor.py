@@ -1,14 +1,19 @@
 import logging
-from typing import Dict, Any, List
+from typing import Dict, Any, List, DefaultDict
 import json
+from collections import defaultdict
 
 logger = logging.getLogger(__name__)
 
 class Attributor:
     """
     Post-trade attribution engine.
-    Assigns quality labels and detects failure reasons.
+    Assigns quality labels, detects failure reasons, and performs weighted signal attribution.
     """
+
+    def __init__(self):
+        self.signal_pnl_log = defaultdict(list)
+        self.signal_pnl_attribution = defaultdict(lambda: {"weighted_pnl": 0.0, "count": 0})
 
     def classify_trade_quality(self, pnl: float, entry_quality: str = "acceptable") -> str:
         """Categorizes trade outcome vs decision quality."""
@@ -131,5 +136,60 @@ class Attributor:
             }
 
         return counterfactuals
+
+    def attribute_trade_signals(self, trade: Any) -> None:
+        """
+        Weighted signal attribution: distribute trade PnL across all entry signals.
+        Not winner-takes-all. Requires 30 prior signals per type before updating weights.
+        """
+        try:
+            entry_signals_json = getattr(trade, 'entry_signals', None) or "{}"
+            signals = json.loads(entry_signals_json) if entry_signals_json else []
+
+            if len(signals) < 2:
+                return
+
+            pnl = getattr(trade, 'pnl', 0) or 0
+
+            weights = self._compute_signal_weights(signals)
+
+            for signal, weight in zip(signals, weights):
+                signal_type = signal.get("signal_type") if isinstance(signal, dict) else str(signal)
+
+                self.signal_pnl_log[signal_type].append(pnl)
+
+                if len(self.signal_pnl_log[signal_type]) >= 30:
+                    self.signal_pnl_attribution[signal_type]["weighted_pnl"] += pnl * weight
+                    self.signal_pnl_attribution[signal_type]["count"] += 1
+
+                    logger.debug(
+                        f"Signal attribution: {signal_type} += {pnl * weight:.2f} "
+                        f"(weight={weight:.2f})"
+                    )
+        except Exception as e:
+            logger.warning(f"Signal attribution failed: {e}")
+
+    def _compute_signal_weights(self, signals: List[Any]) -> List[float]:
+        """Compute equal weights across all signals (can be enhanced with learned weights)."""
+        n = len(signals)
+        if n == 0:
+            return []
+        return [1.0 / n] * n
+
+    def get_signal_expectancy(self, signal_type: str) -> float:
+        """
+        Get expected value (avg PnL per trade) for a signal type.
+        Returns 0 if insufficient data (<30 trades).
+        """
+        if signal_type not in self.signal_pnl_log:
+            return 0.0
+
+        if len(self.signal_pnl_log[signal_type]) < 30:
+            return 0.0
+
+        attr = self.signal_pnl_attribution[signal_type]
+        count = attr["count"] if attr["count"] > 0 else 1
+        return attr["weighted_pnl"] / count
+
 
 attributor = Attributor()

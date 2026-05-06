@@ -95,9 +95,49 @@ def run_post_trade_analytics():
     except Exception as e:
         logger.error(f"Post-Trade Analytics Error: {e}", exc_info=True)
 
-def start_scheduler():
-    scheduler = BlockingScheduler(timezone="Asia/Kolkata")
 
+def run_rollback_monitor():
+    """Rollback monitor: every 30 min during market hours."""
+    logger.info("INTERVAL TRIGGERED: Rollback Monitor...")
+    try:
+        from scripts.rollback_monitor import check_all_rollbacks
+        check_all_rollbacks()
+        logger.info("Rollback check completed successfully.")
+    except Exception as e:
+        logger.error(f"Rollback Monitor Error: {e}", exc_info=True)
+
+
+def run_return_populator():
+    """Return populator: every hour during market hours."""
+    logger.info("INTERVAL TRIGGERED: Multi-Horizon Return Populator...")
+    try:
+        from tournament.return_populator import ReturnPopulator
+        from core.database import SessionLocal
+        from data.nse_utils import fetch_nse_current_price
+
+        session = SessionLocal()
+        try:
+            populator = ReturnPopulator()
+            populator.populate(session, fetch_nse_current_price)
+            logger.info("Return population completed successfully.")
+        finally:
+            session.close()
+    except Exception as e:
+        logger.error(f"Return Populator Error: {e}", exc_info=True)
+
+
+def run_scoreboard_refresh():
+    """Tournament scoreboard refresh: daily post-market (16:00 IST)."""
+    logger.info("CRON TRIGGERED: Tournament Scoreboard Refresh...")
+    try:
+        from scripts.tournament_runner import run_tournament_refresh
+        run_tournament_refresh()
+        logger.info("Tournament scoreboard refresh completed successfully.")
+    except Exception as e:
+        logger.error(f"Scoreboard Refresh Error: {e}", exc_info=True)
+
+def register_jobs(scheduler):
+    """Register all scheduled jobs. Works with any APScheduler scheduler instance."""
     # 1. Pre-Market Recommendation Routine
     # Runs at 09:00 AM IST, Monday to Friday
     scheduler.add_job(
@@ -120,7 +160,7 @@ def start_scheduler():
         max_instances=1,        # skip tick if previous run is still going
         misfire_grace_time=30,
     )
-    
+
     # 3. Weekly Parameter Harvester — Sunday 6:00 AM IST
     scheduler.add_job(
         run_parameter_harvest,
@@ -141,10 +181,54 @@ def start_scheduler():
         misfire_grace_time=1800,
     )
 
+    # 5. Rollback Monitor — every 30 min during market hours (9:30–15:30 Mon–Fri)
+    scheduler.add_job(
+        run_rollback_monitor,
+        trigger='interval',
+        minutes=30,
+        start_date=datetime.now().replace(hour=9, minute=30, second=0, microsecond=0),
+        id='rollback_monitor',
+        name='Strategy Rollback Monitor (every 30 min)',
+        max_instances=1,
+        misfire_grace_time=60,
+    )
+
+    # 6. Return Populator — every hour during market hours (10:00–15:00 Mon–Fri)
+    scheduler.add_job(
+        run_return_populator,
+        trigger='cron',
+        hour='10-15',
+        minute=0,
+        day_of_week='mon-fri',
+        id='return_populator',
+        name='Multi-Horizon Return Population (hourly)',
+        max_instances=1,
+        misfire_grace_time=300,
+    )
+
+    # 7. Tournament Scoreboard Refresh — daily post-market (4:00 PM IST Mon–Fri)
+    scheduler.add_job(
+        run_scoreboard_refresh,
+        trigger=CronTrigger(day_of_week='mon-fri', hour=16, minute=0),
+        id='scoreboard_refresh',
+        name='Tournament Scoreboard Refresh (post-market)',
+        max_instances=1,
+        misfire_grace_time=1800,
+    )
+
+    logger.info("All scheduled jobs registered (7 existing + harvesters)")
+
+
+def start_scheduler():
+    scheduler = BlockingScheduler(timezone="Asia/Kolkata")
+    register_jobs(scheduler)
+
     logger.info("Scheduler initialized. Daily routine at 09:00 AM, "
                 "Adaptive scan every 1 min (5 min during CHOP), "
-                "Parameter harvest Sundays 6 AM, Analytics EOD Mon–Fri 3:45 PM.")
-    
+                "Parameter harvest Sundays 6 AM, Analytics EOD Mon–Fri 3:45 PM, "
+                "Rollback monitor every 30 min, Return populator hourly, "
+                "Scoreboard refresh post-market 4:00 PM.")
+
     try:
         scheduler.start()
     except (KeyboardInterrupt, SystemExit):

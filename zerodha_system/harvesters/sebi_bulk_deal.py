@@ -35,6 +35,36 @@ class NSEBulkDealHarvester(BaseHarvester):
                 
         return [s for s in signals if s]
 
+    def _compute_deal_confidence(
+        self,
+        deal: dict,
+        symbol_avg_turnover: float = 1000000.0
+    ) -> tuple:
+        """
+        Compute directional confidence scores: long_confidence and short_confidence
+        Separation allows strategies to trade long/short independently.
+        Returns: (long_confidence, short_confidence)
+        """
+        num_deals_5d = deal.get("num_deals_5d", 1)
+        avg_deals_30d = deal.get("avg_deals_30d", 1)
+        buy_value = deal.get("buy_value", 0)
+        sell_value = deal.get("sell_value", 0)
+        total_value = buy_value + sell_value
+
+        deal_velocity = num_deals_5d / max(avg_deals_30d, 1)
+        deal_direction = (buy_value - sell_value) / max(total_value, 1)
+        deal_size_score = total_value / max(symbol_avg_turnover, 1)
+
+        base_score = deal_velocity * deal_size_score
+
+        long_confidence = max(0.0, deal_direction) * base_score
+        short_confidence = max(0.0, -deal_direction) * base_score
+
+        long_confidence = min(1.0, max(0.0, long_confidence))
+        short_confidence = min(1.0, max(0.0, short_confidence))
+
+        return long_confidence, short_confidence
+
     def _process_deal(self, entry: dict, deal_type: str) -> Dict:
         try:
             symbol = entry.get("symbol")
@@ -42,20 +72,41 @@ class NSEBulkDealHarvester(BaseHarvester):
             buy_sell = entry.get("type", "").upper()
             qty = entry.get("quantity", 0)
             price = entry.get("avgPrice", 0)
-            
-            title = f"{deal_type} {buy_sell}: {client}"
-            details = f"{qty} shares @ ₹{price}"
-            
-            # Conviction signal: Large buys by institutional names
-            confidence = 0.7 if buy_sell == "BUY" else 0.4
-            
-            return self._create_signal(
-                symbol=symbol,
-                title=title,
-                details=details,
-                signal_type="SMART_MONEY",
-                confidence=confidence
-            )
+
+            deal_dict = {
+                "num_deals_5d": entry.get("num_deals_5d", 1),
+                "avg_deals_30d": entry.get("avg_deals_30d", 1),
+                "buy_value": entry.get("buy_value", 0) if buy_sell == "BUY" else 0,
+                "sell_value": entry.get("sell_value", 0) if buy_sell == "SELL" else 0,
+            }
+            avg_turnover = entry.get("avg_daily_turnover", 1000000.0)
+
+            long_conf, short_conf = self._compute_deal_confidence(deal_dict, avg_turnover)
+
+            signals = []
+            if long_conf > 0.2:
+                title = f"{deal_type} Long: {client}"
+                details = f"{qty} shares @ ₹{price} (buy pressure)"
+                signals.append(self._create_signal(
+                    symbol=symbol,
+                    title=title,
+                    details=details,
+                    signal_type="SMART_MONEY_LONG",
+                    confidence=long_conf
+                ))
+
+            if short_conf > 0.2:
+                title = f"{deal_type} Short: {client}"
+                details = f"{qty} shares @ ₹{price} (sell pressure)"
+                signals.append(self._create_signal(
+                    symbol=symbol,
+                    title=title,
+                    details=details,
+                    signal_type="SMART_MONEY_SHORT",
+                    confidence=short_conf
+                ))
+
+            return signals[0] if signals else None
         except Exception as e:
             logger.error(f"Error parsing deal entry: {e}")
             return None
