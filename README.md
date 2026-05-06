@@ -115,7 +115,87 @@ library/                        578 curated images (~560MB)
 
 Weights auto-calibrate after 7+ posts via `calibrate_panel.py`.
 
-## Quick Start
+## Trading System (NEW)
+
+**Angel One SmartAPI Integration + Paper Trading**
+
+Harvests real market data and generates trading signals via multi-factor analysis.
+
+### Quick Start (2 Terminals)
+
+**Terminal 1: Comprehensive Harvester** (24/7 signals)
+```bash
+python3 comprehensive_harvester.py
+```
+
+**Terminal 2: Trading API** (REST endpoints on :8000)
+```bash
+python3 trading_api.py
+```
+
+Check results:
+```bash
+curl http://localhost:8000/trades/pnl
+```
+
+### Features
+
+- ✅ Real-time LTP from Angel One SmartAPI
+- ✅ Market depth (bid-ask spread analysis)
+- ✅ Technical indicators (SMA, momentum, volatility)
+- ✅ Multi-factor confidence scoring (0-100%)
+- ✅ Paper trades (zero financial risk)
+- ✅ SQLite trade persistence
+- ✅ P&L calculation & tracking
+
+### Data Harvested Per Symbol
+
+- Real LTP + OHLC
+- Volume & Open Interest
+- Bid-Ask prices & quantities
+- 1-hour historical candles
+- Technical indicators (SMA, momentum, volatility)
+- Liquidity assessment
+- Confidence score
+
+### API Endpoints
+
+```bash
+# Health check
+GET http://localhost:8000/health
+
+# Get real price
+GET http://localhost:8000/data/ltp/SBIN-EQ/3045
+
+# Place paper trade
+POST http://localhost:8000/trades/place
+{"symbol": "SBIN-EQ", "side": "BUY", "qty": 1, "price": 1067.50}
+
+# View P&L
+GET http://localhost:8000/trades/pnl
+
+# Trade history
+GET http://localhost:8000/trades/history
+```
+
+### Files
+
+| File | Purpose |
+|------|---------|
+| `comprehensive_harvester.py` | Advanced harvester (quote + depth + candles) |
+| `hybrid_harvester.py` | Simple harvester (LTP only) |
+| `trading_api.py` | FastAPI server (REST endpoints) |
+| `angel_one_client.py` | Angel One data client |
+| `paper_broker.py` | Paper trading engine |
+| `trading.db` | SQLite trade database |
+
+See `README_HARVESTING.md` for detailed guide.
+
+---
+
+## Gita Content Pipeline
+
+### Quick Start
 
 ### Prerequisites
 - Python 3.13+
