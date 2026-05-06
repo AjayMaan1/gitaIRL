@@ -128,14 +128,14 @@ Harvests real market data and generates trading signals via multi-factor analysi
 python3 comprehensive_harvester.py
 ```
 
-**Terminal 2: Trading API** (REST endpoints on :8000)
+**Terminal 2: Trading API** (REST endpoints on :9000)
 ```bash
 python3 trading_api.py
 ```
 
 Check results:
 ```bash
-curl http://localhost:8000/trades/pnl
+curl http://localhost:9000/trades/pnl
 ```
 
 ### Features

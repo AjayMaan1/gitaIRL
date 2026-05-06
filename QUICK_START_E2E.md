@@ -7,7 +7,7 @@
 - ✅ Profit/loss calculated automatically
 - ✅ 24/7 signal harvesting via ZITS
 - ✅ Market-hours trading execution
-- ✅ Live dashboard at http://localhost:8001
+- ✅ Live dashboard at http://localhost:8000
 
 ---
 
@@ -29,7 +29,7 @@ cd /Users/amaan/IdeaProjects/gitaIRL
 python3 trading_api.py
 ```
 
-Wait for: `✅ API running on 127.0.0.1:8000`
+Wait for: `✅ API running on 127.0.0.1:9000`
 
 ### Terminal 2: ngrok Tunnel
 
@@ -55,7 +55,7 @@ cd ~/projects/ZITS
 bash start.sh
 ```
 
-Wait for: `📊 Dashboard: http://localhost:8001`
+Wait for: `📊 Dashboard: http://localhost:8000`
 
 ---
 
@@ -116,7 +116,7 @@ curl http://localhost:8000/trades/pnl
 
 ## Dashboards
 
-- **ZITS Dashboard**: http://localhost:8001
+- **ZITS Dashboard**: http://localhost:8000
 - **Trading API**: http://localhost:8000
 - **ngrok**: https://abc-123-def.ngrok.io
 
@@ -178,7 +178,7 @@ ngrok stop
   ├── harvesters/                 # 7 parallel signals
   ├── execution/                  # Trading engine
   ├── tournament/                 # Scoreboard
-  └── dashboard/                  # http://localhost:8001
+  └── dashboard/                  # http://localhost:8000
 ```
 
 ---

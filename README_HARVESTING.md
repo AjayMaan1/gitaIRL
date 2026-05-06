@@ -10,15 +10,15 @@ cd /Users/amaan/IdeaProjects/gitaIRL
 python3 comprehensive_harvester.py
 ```
 
-### Terminal 2: Trading API (REST endpoints)
+### Terminal 2: Trading API (REST endpoints on port 9000)
 ```bash
 cd /Users/amaan/IdeaProjects/gitaIRL
 python3 trading_api.py
 ```
 
-Done! System is running. Check results:
+Done! System is running on port 9000. Check results:
 ```bash
-curl http://localhost:8000/trades/pnl
+curl http://localhost:9000/trades/pnl
 ```
 
 ---
