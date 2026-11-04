@@ -251,6 +251,12 @@ def phase_fixture():
 # ── Phase 3: Script Execution Test ───────────────────────────────────────
 
 # Scripts that can run without external APIs and their CLI args
+# Scripts that legitimately exit 1 when there is no locked/certified content yet (fail-closed design)
+GRACEFUL_EXIT_MARKERS = {
+    "qa_content": ["FAIL CLOSED", "does not exist", "No angle JSONs"],
+    "generate_instagram_caption": ["No version/angle JSONs found", "Output folder not found"],
+}
+
 RUNNABLE_SCRIPTS = [
     ("content_calendar.py --enforce --force", "content_calendar"),
     ("classify_reel_structure.py --ab-test",  "classify_reel_structure"),
@@ -305,8 +311,12 @@ def phase_execution(verbose: bool = False):
             )
             elapsed = time.time() - start
 
+            graceful = GRACEFUL_EXIT_MARKERS.get(label, [])
             if proc.returncode == 0:
                 record("exec", label, PASS, f"{elapsed:.1f}s")
+            elif proc.returncode == 1 and any(m in (proc.stdout + proc.stderr) for m in graceful):
+                # Fail-closed / no-content exits are the CORRECT behaviour without a locked, certified verse
+                record("exec", label, PASS, f"{elapsed:.1f}s (exited 1 gracefully: no content to check)")
             else:
                 detail = f"exit {proc.returncode}, {elapsed:.1f}s"
                 stderr_snippet = proc.stderr.strip().split("\n")[-1][:100] if proc.stderr.strip() else ""

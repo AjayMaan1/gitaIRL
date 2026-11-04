@@ -1,0 +1,23 @@
+{
+ "_id": "BG6.35",
+ "chapter": 6,
+ "verse": 35,
+ "slok": "श्री भगवानुवाच\n\nअसंशयं महाबाहो मनो दुर्निग्रहं चलम्।\n\nअभ्यासेन तु कौन्तेय वैराग्येण च गृह्यते।।6.35।।",
+ "speaker": "श्रीभगवान्",
+ "transliteration": "asaṁśayaṁ mahābāho mano durnigrahaṁ calam, abhyāsena tu kaunteya vairāgyeṇa ca gṛhyate",
+ "_fixture": "Offline test fixture in vedicscriptures format. Sanskrit is the verse text; English fields are fixture renderings for tests, not the original translators' words.",
+ "siva": {
+  "author": "Swami Sivananda",
+  "et": "6.35 The Blessed Lord said: Undoubtedly, O mighty armed Arjuna, the mind is difficult to control and restless; but by practice and by dispassion it may be restrained.",
+  "ec": "6.35 Practice (abhyasa) and dispassion (vairagya) are the two means."
+ },
+ "gambir": {
+  "author": "Swami Gambirananda",
+  "et": "6.35 The Blessed Lord said: O mighty armed one, undoubtedly the mind is untractable and restless. But, O son of Kunti, it is brought under control through practice and detachment."
+ },
+ "sankar": {
+  "author": "Sri Shankaracharya",
+  "et": "6.35 Undoubtedly the mind is hard to control. But it is brought under control by abhyasa, repeated practice of fixing the mind on one object, and by vairagya, dispassion towards objects seen and unseen.",
+  "sc": "अभ्यासेन वैराग्येण च गृह्यते।"
+ }
+}

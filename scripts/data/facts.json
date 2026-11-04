@@ -1,0 +1,15 @@
+{
+  "_comment": "Sourced facts that may appear in hooks (G9). statistical_anchor hooks are enabled automatically only when >= 20 VERIFIED facts exist. allowedPhrasings are matched case-insensitively as substrings.",
+  "version": 1,
+  "minVerifiedForStatisticalAnchor": 20,
+  "facts": [
+    {"id": "gita-verses", "text": "The Bhagavad Gita has 700 verses (701 in some editions).", "allowedPhrasings": ["700 verses", "seven hundred verses", "701 verses"], "source": "Standard verse count; the vedicscriptures dataset counts 701 (Chapter 13 has 35)", "verifiedBy": "audit", "verifiedAt": "2026-05-06", "verified": true},
+    {"id": "gita-chapters", "text": "The Bhagavad Gita has 18 chapters.", "allowedPhrasings": ["18 chapters", "eighteen chapters"], "source": "Bhagavad Gita structure", "verifiedBy": "audit", "verifiedAt": "2026-05-06", "verified": true},
+    {"id": "gita-mahabharata", "text": "The Gita is chapters 23 to 40 of the Bhishma Parva of the Mahabharata.", "allowedPhrasings": ["Bhishma Parva", "inside the Mahabharata"], "source": "Critical edition, Bhishma Parva", "verifiedBy": "audit", "verifiedAt": "2026-05-06", "verified": true},
+    {"id": "oppenheimer-1965", "text": "J. Robert Oppenheimer recalled BG 11.32 in a 1965 NBC interview, reflecting on the 1945 Trinity test.", "allowedPhrasings": ["Oppenheimer", "1965 interview", "Trinity"], "source": "NBC 'The Decision to Drop the Bomb' (1965)", "verifiedBy": "audit", "verifiedAt": "2026-05-06", "verified": true, "note": "He recalled it AFTER the test, in retrospect. Never write 'before the test'."},
+    {"id": "gandhi-gita", "text": "Gandhi called the Gita his 'spiritual reference book' and wrote a commentary (Anasakti Yoga).", "allowedPhrasings": ["Gandhi", "Anasakti Yoga"], "source": "M. K. Gandhi, Young India 1925; Anasakti Yoga (1929)", "verifiedBy": "audit", "verifiedAt": "2026-05-06", "verified": true},
+    {"id": "thoreau-gita", "text": "Thoreau wrote in Walden (1854) that he bathed his intellect in the 'stupendous and cosmogonal philosophy of the Bhagvat Geeta'.", "allowedPhrasings": ["Thoreau", "Walden"], "source": "Walden, 'The Pond in Winter'", "verifiedBy": "audit", "verifiedAt": "2026-05-06", "verified": true},
+    {"id": "kurukshetra-day-one", "text": "The Gita is spoken on the first day of the Kurukshetra war, before the fighting begins.", "allowedPhrasings": ["first day", "before the first arrow", "day one"], "source": "Bhishma Parva", "verifiedBy": "audit", "verifiedAt": "2026-05-06", "verified": true},
+    {"id": "gita-jayanti", "text": "Gita Jayanti is observed on Mokshada Ekadashi in the month of Margashirsha.", "allowedPhrasings": ["Gita Jayanti", "Mokshada Ekadashi"], "source": "Traditional observance", "verifiedBy": "audit", "verifiedAt": "2026-05-06", "verified": true}
+  ]
+}

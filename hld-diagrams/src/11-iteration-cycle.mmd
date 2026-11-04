@@ -1,0 +1,51 @@
+flowchart TB
+  classDef built fill:#e8f1fb,stroke:#2b6cb0,color:#111,stroke-width:2px
+  classDef planned fill:#f7f7f7,stroke:#999,color:#555,stroke-dasharray:5 5
+  classDef store fill:#fdf6e3,stroke:#b7791f,color:#111
+
+  subgraph D0["DAY N  03:00  produce + enqueue  (built)"]
+    a1["strategy reads today's arms<br/>(Phase 0: day-rotation; Phase 1: L1 posteriors → per-variant tone/hook/CTA/style/slot)"]:::planned
+    a2["generate 7 → screen → judge/red team → rank → select 2 → certify → render"]:::built
+    a3["publish: manifest per angle; preflight; enqueue 06:00 (A) and 19:00 (B)<br/>pairId = verse@date, pairOrder alternates daily"]:::built
+    a4["collect_qa: this run's ~50 QA events → qa_events"]:::built
+    a1 --> a2 --> a3 --> a4
+  end
+
+  subgraph D1["DAY N  06:00 / 19:00  slot tick posts  (built)"]
+    b1["re-run preflight → Graph API → mediaId into manifest, posts row; pair row closes when B lands"]:::built
+  end
+
+  subgraph H["DAY N → N+28  collectors  (built)"]
+    c1["+1h · +24h · +72h · +7d · +28d metric_snapshots (per post, from ITS postedAt)"]:::built
+    c2["+24h / +72h comments + labels"]:::built
+    c3["daily account_daily"]:::built
+  end
+
+  subgraph N1["NIGHT N+3  23:30  learn --nightly  (Phase 1)"]
+    d1["for each post whose 72h snapshot just landed:<br/>reward_72h; update Normal posterior of every arm it used<br/>(tone, hook_family, cta_intent, visual_style, slot)"]:::planned
+    d2["admissibility from qa_events: arm veto/repair rate over last 20 uses;<br/>> 30% → suspended for that verse mode"]:::planned
+    d3["Class-0 write to Playbook (bounded step) + audit log"]:::planned
+    d1 --> d2 --> d3
+  end
+
+  subgraph W["SUNDAY  learn --weekly → insight → evolve  (Phase 1-2)"]
+    e1["L2: persona concordance on closed pairs → weights; few-shot pairs proposed"]:::planned
+    e2["L3: cluster judge/red-team quotes → writerGuidance challenger; golden candidates"]:::planned
+    e3["L4: rebuild exemplar index (top-decile by reward, certified only)"]:::planned
+    e4["analyst: facts (SQL) → hypotheses with evidence_query_id → proposals"]:::planned
+    e5["challenger → offline gates → shadow (5 days) → canary (1 in 4, 12 posts) → promote | rollback"]:::planned
+    e1 --> e5
+    e2 --> e5
+    e4 --> e5
+  end
+
+  PB[("PLAYBOOK current.json<br/>hash joins the DAG fingerprint")]:::planned
+
+  D0 --> D1 --> H
+  H --> N1
+  H --> W
+  N1 --> PB
+  W --> PB
+  PB -->|"DAY N+1 03:00 strategy/generate/review read the new champion"| D0
+
+  K["Why it improves, iteration over iteration:<br/>1. fewer bad bets: posteriors narrow → exploration shrinks toward arms with higher reward × admissibility<br/>2. better drafts: writer sees what recently FAILED (guidance) and what recently WON (exemplars)<br/>3. better picks: personas graded against real pair outcomes, weights move only if concordance > 0.55<br/>4. tighter gates: every accepted misreading becomes a golden fixture — gates get stricter without anyone editing them<br/>5. nothing regresses silently: every change is a versioned, evidence-linked Playbook diff with shadow → canary → rollback"]:::store

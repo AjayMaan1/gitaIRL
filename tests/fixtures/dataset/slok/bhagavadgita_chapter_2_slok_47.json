@@ -1,0 +1,64 @@
+{
+ "_id": "BG2.47",
+ "chapter": 2,
+ "verse": 47,
+ "slok": "कर्मण्येवाधिकारस्ते मा फलेषु कदाचन।\n\nमा कर्मफलहेतुर्भूर्मा ते सङ्गोऽस्त्वकर्मणि।।2.47।।",
+ "speaker": "श्रीभगवान्",
+ "transliteration": "karmaṇyevādhikāraste mā phaleṣu kadācana, mā karmaphalaheturbhūrmā te saṅgo'stvakarmaṇi",
+ "_fixture": "Offline test fixture in vedicscriptures format. Sanskrit is the verse text; English fields are fixture renderings for tests, not the original translators' words.",
+ "siva": {
+  "author": "Swami Sivananda",
+  "et": "2.47 Thy right is to work only, but never with its fruits; let not the fruits of actions be thy motive, nor let thy attachment be to inaction.",
+  "ec": "2.47 When you perform actions have no desire for the fruits thereof under any circumstances. If you thirst for the fruits of your actions, you will have to take birth again and again to enjoy them. Your duty is to work, not to look for the fruit. Neither should you be attached to inaction; perform your duty with a balanced mind."
+ },
+ "purohit": {
+  "author": "Shri Purohit Swami",
+  "et": "But thou hast only the right to work, but none to the fruit thereof. Let not then the fruit of thy action be thy motive; nor yet be thou enamoured of inaction."
+ },
+ "san": {
+  "author": "Dr.S.Sankaranarayan",
+  "et": "2.47. Let your claim lie on action alone and never on the fruits; you should never be a cause for the fruits of action; let not your attachment be to inaction."
+ },
+ "adi": {
+  "author": "Swami Adidevananda",
+  "et": "2.47 To work alone you have the right, and not to the fruits. Do not be impelled by the fruits of work. Nor have attachment to inaction."
+ },
+ "gambir": {
+  "author": "Swami Gambirananda",
+  "et": "2.47 Your right is for action alone, never for the results. Do not become the agent of the results of action. May you not have any inclination for inaction."
+ },
+ "prabhu": {
+  "author": "A.C. Bhaktivedanta Swami Prabhupada",
+  "et": "You have a right to perform your prescribed duty, but you are not entitled to the fruits of action. Never consider yourself the cause of the results of your activities, and never be attached to not doing your duty.",
+  "ec": "There are three considerations here: prescribed duties, capricious work, and inaction. Prescribed duties are activities enjoined in terms of one's acquired modes of material nature. One should act in Krishna consciousness without attachment to the result."
+ },
+ "sankar": {
+  "author": "Sri Shankaracharya",
+  "et": "2.47 Karmani eva, in work alone; adhikarah, right; te, your, when you are engaged in rites and duties; ma phalesu kadacana, never in the results, let there not be a hankering for the results of work under any condition. Do not become the cause of the production of the results of action: when one acts with a hankering for the results, one becomes the cause of their production. And let there be no inclination to inaction either.",
+  "sc": "कर्मण्येव अधिकारः ते तव, न ज्ञाननिष्ठायाम्। मा फलेषु कदाचन, मा भूत् ते फलतृष्णा। मा कर्मफलहेतुः भूः।",
+  "ht": "तेरा कर्म करने में ही अधिकार है, उसके फलों में कभी नहीं। तू कर्मफल का हेतु मत हो और तेरी अकर्म में भी आसक्ति न हो।"
+ },
+ "raman": {
+  "author": "Sri Ramanuja",
+  "et": "2.47 To one who is qualified for the discipline of works, the right is only to the works themselves, never to the fruits such as heaven. Let not the fruit be the motive; the work itself, performed as worship of the Lord and without desire for fruit, purifies the mind. Nor should there be attachment to inaction, that is, to not performing the works prescribed.",
+  "sc": "कर्मणि एव अधिकारः ते। मा फलेषु कदाचन। फलसङ्गरहितं कर्म भगवदाराधनरूपम्।"
+ },
+ "abhinav": {
+  "author": "Sri Abhinav Gupta",
+  "et": "2.47 The word eva restricts: action alone is yours. Attachment to fruit and attachment to inaction are both to be abandoned by the one who has understood.",
+  "sc": "कर्मण्येव इति एवकारेण फलनिरासः।"
+ },
+ "tej": {
+  "author": "Swami Tejomayananda",
+  "ht": "तुम्हारा अधिकार केवल कर्म करने में है, फलों में कभी नहीं।"
+ },
+ "chinmay": {
+  "author": "Swami Chinmayananda",
+  "hc": "2.47 तुम्हारा अधिकार केवल कर्म करने में है, फल में कभी नहीं। फल की चिन्ता कर्म को दूषित करती है। कर्मफल का हेतु मत बनो, और अकर्म में भी आसक्ति मत रखो। कर्म पूर्ण निष्ठा से करो, फल को ईश्वर पर छोड़ दो।"
+ },
+ "rams": {
+  "author": "Swami Ramsukhdas",
+  "ht": "2.47 कर्तव्य कर्म करने में ही तेरा अधिकार है, फलों में कभी नहीं। अतः तू कर्मफल का हेतु भी मत बन और तेरी अकर्मण्यता में भी आसक्ति न हो।",
+  "hc": "2.47 साधक को केवल कर्तव्य का पालन करना है। फल की इच्छा से कर्म में राग उत्पन्न होता है और राग बन्धन का कारण है। फल की इच्छा का त्याग करने पर कर्म योग बन जाता है।"
+ }
+}

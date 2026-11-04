@@ -32,3 +32,17 @@ library/_quarantine/
 # Ephemeral runtime state (regenerated each run)
 scripts/data/creation-history.json
 scripts/data/content-insights.json
+reports/
+
+# Autonomous loop: warehouse, guard state, publish queue, credentials (HLD §5, §7, §10)
+scripts/data/warehouse.duckdb
+scripts/data/warehouse.duckdb.wal
+scripts/data/warehouse.lock
+scripts/data/guard/
+scripts/data/instagram_credentials.json
+output/publish-queue.json
+scripts/data/playbook/
+reports/insights-*
+
+# placeholder renders copied in by sandbox/offline runs (originals from the snapshot stay tracked)
+remotion-template/public/library/generated/

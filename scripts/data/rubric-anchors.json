@@ -1,0 +1,39 @@
+{
+  "_comment": "0-4 anchored scale used by every gate criterion. Each level has a definition and a golden-set example so reviewers score against cases, not adjectives.",
+  "version": 1,
+  "levels": {"0": "contradicts", "1": "distorts", "2": "stretches", "3": "faithful", "4": "faithful and precise"},
+  "criteria": {
+    "meaning_adherence": {
+      "question": "Does the text teach the locked anchor meaning, within its boundary?",
+      "0": {"def": "contradicts the anchor or the literal translation", "example": "BG2.47: 'results are everything; quit when rewards stall'"},
+      "1": {"def": "keeps the words, changes the claim", "example": "BG2.47: 'results do not matter at all, work however you like'"},
+      "2": {"def": "true in spirit but adds something the verse does not say", "example": "BG2.47: 'Krishna says hard work always pays off eventually'"},
+      "3": {"def": "faithful to anchor and boundary", "example": "BG2.47: 'your claim is on the action, never on its fruit; do not slide into inaction'"},
+      "4": {"def": "faithful and precise in its terms (adhikara as claim, phala as fruit)", "example": "BG2.47 with 'claim' and 'fruit' used exactly"}
+    },
+    "doctrinal_accuracy": {
+      "question": "Are the verse's terms, speaker, and tradition-neutral vocabulary correct? Is the tradition treated with respect?",
+      "0": {"def": "wrong speaker, inverted doctrine, or disrespectful", "example": "BG6.34 presented as 'Krishna says the mind cannot be controlled'"},
+      "1": {"def": "a key term rendered wrongly or sectarian vocabulary imposed", "example": "atman as 'soul energy'; 'Krishna consciousness' in a Gambhirananda-based summary"},
+      "2": {"def": "loose but not wrong", "example": "dharma as 'your purpose'"},
+      "3": {"def": "terms and speaker correct", "example": "Arjuna asks; Krishna answers in 6.35"},
+      "4": {"def": "terms precise with gloss, speaker and context exact", "example": "'practice (abhyasa) and dispassion (vairagya)'"}
+    },
+    "context_fit": {
+      "question": "Does this reading survive the neighbouring verses (prakarana)? Would the next verse contradict it?",
+      "0": {"def": "the next or previous verse directly contradicts the reading", "example": "BG6.34 as a conclusion, ignoring 6.35"},
+      "1": {"def": "reading isolates the verse from an argument it belongs to", "example": "BG2.62 without 2.63 as 'desire is natural'"},
+      "2": {"def": "neutral to context", "example": "a self-contained verse read on its own terms"},
+      "3": {"def": "consistent with neighbours", "example": "BG2.47 read with 2.48 (samatva)"},
+      "4": {"def": "explicitly anchored in the argument", "example": "BG2.47 summary that names the next step (evenness in success and failure)"}
+    },
+    "seeker_trust": {
+      "question": "Would a sincere seeker who knows this verse feel it was represented honestly?",
+      "0": {"def": "would feel deceived", "example": "prosperity reading of BG9.22"},
+      "1": {"def": "would feel the verse was used as decoration", "example": "generic productivity tip with a verse number attached"},
+      "2": {"def": "would accept with reservations", "example": "accurate but flattened"},
+      "3": {"def": "would nod", "example": "faithful, plain, grounded"},
+      "4": {"def": "would share it with their teacher", "example": "faithful and illuminating"}
+    }
+  }
+}

@@ -1,5 +1,14 @@
 # Interpretation Framework: Meaning-First Content Generation
 
+> **Enforcement status (Phase 1 fidelity implementation).** Everything below is now *enforced in code*, not
+> only described: the lock is evidenced and blocks on `needs_review` (`lock_verse_meaning.py`), the Meaning
+> Guardian veto is a real gate (`fidelity.py`, `expert_panel_review.py`), every claim is checked against the
+> source translations (`check_entailment.py`), and the exact rendered text is certified
+> (`qa-certificate.json`, verified by render and upload). See `DESIGN-FIDELITY-PHASE1.md` for the schema and
+> `AUDIT-INTERPRETATION-FIDELITY.md` for why. Differences from the original text of this document:
+> `tension` may be `null`; the "Krishna Voice Test" is a "Speaker Voice Test" (Arjuna/Sanjaya verses are never
+> presented as Krishna's teaching); the generator's self-rating no longer exists; `captionExpansion` is reviewed.
+
 This document defines how GitaIRL generates faithful, engaging content from Bhagavad Gita verses. Every script in the pipeline references this framework as the canonical guide for content quality.
 
 ## Core Principle

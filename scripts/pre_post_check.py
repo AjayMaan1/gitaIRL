@@ -285,6 +285,15 @@ def run_all_checks_verse(adir: Path) -> tuple[list, list, list]:
     passed, msg = check_hook_consistency(verse_data, ig_data)
     (passes if passed else fails).append(msg)
 
+    # --- Fidelity certificate (must match the rendered text) ---
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from fidelity import verify_certificate
+        cert_ok, cert_msg = verify_certificate(adir)
+        (passes if cert_ok else fails).append(f"QA certificate: {cert_msg}")
+    except Exception as e:  # noqa: BLE001
+        fails.append(f"QA certificate: could not verify ({e})")
+
     # --- Video check (13) ---
     passed, msg = check_video_silent(reel_path)
     (passes if passed else fails).append(msg)
@@ -349,6 +358,15 @@ def run_all_checks(today_dir: Path, version: int) -> tuple[list, list, list]:
     # Hook consistency (needs both verse_data and ig_data)
     passed, msg = check_hook_consistency(verse_data, ig_data)
     (passes if passed else fails).append(msg)
+
+    # --- Fidelity certificate (must match the rendered text) ---
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from fidelity import verify_certificate
+        cert_ok, cert_msg = verify_certificate(adir)
+        (passes if cert_ok else fails).append(f"QA certificate: {cert_msg}")
+    except Exception as e:  # noqa: BLE001
+        fails.append(f"QA certificate: could not verify ({e})")
 
     # --- Video check (13) ---
     passed, msg = check_video_silent(reel_path)

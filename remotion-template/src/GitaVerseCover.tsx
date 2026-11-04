@@ -96,7 +96,7 @@ export const GitaVerseCover: React.FC<GitaVerseProps> = (props) => {
             color: theme.text,
           }}
         >
-          BG {props.chapter}.{props.verse}
+          BG {props.verseRef?.unitLabel || `${props.chapter}.${props.verse}`}
         </span>
       </div>
 

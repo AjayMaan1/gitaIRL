@@ -19,6 +19,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
 import sys
@@ -388,7 +389,13 @@ def generate_caption(verse_data: dict, version: int, day_seed: int) -> dict:
     reel_structure = verse_data.get("reelStructure", "")
 
     hashtags = select_hashtags(yoga_path, theme, day_seed)
-    cta = select_cta(day_seed, version, yoga_path, strategy, reel_structure)
+    # CTA intent (save|comment|share) is a learnable arm (HLD L1). Priority: the arm assigned by
+    # select_daily_strategy for this verse, else the verse-type rule. The sentence is then drawn from
+    # that intent's pool with the same seeded RNG select_cta() uses, so behaviour without an arm is
+    # byte-identical to before.
+    _arm = ((verse_data.get("armAssignments") or {}).get("cta_intent") or {}).get("arm")
+    cta_intent = _arm if _arm in ("save", "comment", "share") else _cta_intent(yoga_path, strategy, reel_structure)
+    cta = random.Random(day_seed + version).choice({"save": CTAS_SAVE, "comment": CTAS_COMMENT, "share": CTAS_SHARE}[cta_intent])
     pinned_comment = select_pinned_comment(day_seed)
     pinned_strategic = select_pinned_comment_strategic(hook, day_seed, version, str(chapter), str(verse))
     poll_story = generate_poll_story(verse_data, version)
@@ -398,12 +405,34 @@ def generate_caption(verse_data: dict, version: int, day_seed: int) -> dict:
     alt_text = generate_alt_text(verse_data)
 
     # Build the caption — CTA immediately after hook so it appears above Instagram's fold
-    # (Instagram shows only ~125 chars before "...more")
+    # (Instagram shows only ~125 chars before "...more").
+    # Translation ≠ interpretation: the credited literal translation ALWAYS precedes the paraphrase.
+    literal = verse_data.get("literalTranslation") or {}
+    transliteration = verse_data.get("transliteration", "")
+    vref = verse_data.get("verseRef") or {}
+    unit_label = vref.get("unitLabel") or f"{chapter}.{verse}"
+    alt = vref.get("altNumbering") or {}
+    if alt.get("display"):
+        unit_label = alt["display"]
+    # Brand rule "no hyphens or dashes, anywhere" is enforced on captions by pre_post_check; multi-verse
+    # unit labels arrive as "2.62–63" (en dash) from verse-units.json and failed render QA on BG 2.62
+    # during the loop verification. Spell the range out instead.
+    unit_label = unit_label.replace("\u2013", " to ").replace("\u2014", " to ").replace("-", " to ")
     lines = []
     lines.append(hook)
     lines.append("")
     lines.append(cta)
     lines.append("")
+    if transliteration:
+        lines.append(transliteration)
+        lines.append("")
+    if literal.get("text"):
+        speaker_prefix = ""
+        if verse_data.get("speakerRole") and verse_data.get("speakerRole") != "teacher":
+            speaker_prefix = f"{verse_data.get('speaker')} speaking. "
+        lines.append(f"Bhagavad Gita {unit_label}, translation by {literal.get('author', '')}: {speaker_prefix}\"{literal['text']}\"")
+        lines.append("")
+        lines.append("In today's words:")
     lines.append(summary)
 
     # Rich layer for caption readers (life examples, philosophy, deeper reflection).
@@ -414,7 +443,7 @@ def generate_caption(verse_data: dict, version: int, day_seed: int) -> dict:
         lines.append(caption_expansion)
 
     lines.append("")
-    lines.append(f"BG {chapter}.{verse}")
+    lines.append(f"BG {unit_label}")
     lines.append("")
     lines.append(" ".join(hashtags))
 
@@ -424,6 +453,7 @@ def generate_caption(verse_data: dict, version: int, day_seed: int) -> dict:
         "caption": caption,
         "hashtags": hashtags,
         "cta": cta,
+        "ctaIntent": cta_intent,
         "pinnedComment": pinned_strategic["text"],
         "pinnedCommentType": pinned_strategic["type"],
         "hashtagSet": next(
@@ -463,7 +493,7 @@ def process_versions(output_folder: Path, target_angle: str | None, write_json: 
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from version_utils import get_active_versions
 
-    day_seed = hash(str(output_folder))
+    day_seed = int(hashlib.sha1(str(output_folder).encode()).hexdigest()[:8], 16)  # deterministic across processes
     versions_found = []
 
     # New layout: angle subdirectories with gita_verse.json
@@ -555,6 +585,7 @@ def process_versions(output_folder: Path, target_angle: str | None, write_json: 
             verse_data["instagram"] = {
                 "caption": result["caption"],
                 "hashtags": result["hashtags"],
+                "ctaIntent": result["ctaIntent"],
                 "cta": result["cta"],
                 "pinnedComment": result["pinnedComment"],
                 "pinnedCommentType": result["pinnedCommentType"],

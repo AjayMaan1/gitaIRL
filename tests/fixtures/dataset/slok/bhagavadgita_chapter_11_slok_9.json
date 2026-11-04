@@ -1,0 +1,17 @@
+{
+ "_id": "BG11.9",
+ "chapter": 11,
+ "verse": 9,
+ "slok": "सञ्जय उवाच\n\nएवमुक्त्वा ततो राजन्महायोगेश्वरो हरिः।\n\nदर्शयामास पार्थाय परमं रूपमैश्वरम्।।11.9।।",
+ "speaker": "सञ्जय",
+ "transliteration": "evamuktvā tato rājanmahāyogeśvaro hariḥ, darśayāmāsa pārthāya paramaṁ rūpamaiśvaram",
+ "_fixture": "Offline test fixture in vedicscriptures format. Sanskrit is the verse text; English fields are fixture renderings for tests, not the original translators' words.",
+ "siva": {
+  "author": "Swami Sivananda",
+  "et": "11.9 Sanjaya said: Having thus spoken, O king, the great Lord of Yoga, Hari, showed to Arjuna His supreme form as the Lord."
+ },
+ "gambir": {
+  "author": "Swami Gambirananda",
+  "et": "11.9 Sanjaya said: O King, having said so, Hari, the great Master of Yoga, then showed to Arjuna the supreme divine form."
+ }
+}

@@ -1,0 +1,16 @@
+{
+  "_comment": "Verses where Advaita, Vishishtadvaita and Dvaita/Gaudiya readings genuinely diverge. On these the contested lens (Madhva/Jayatirtha Sanskrit, Prabhupada English) is activated, clusters from at least two schools are required, and the anchor must be school-neutral (state the shared reading; the boundary names the divergence).",
+  "version": 1,
+  "ranges": [
+    {"from": "BG2.12", "to": "BG2.12", "divergence": "eternal plurality of selves (Dvaita/Vishishtadvaita) vs empirical plurality only (Advaita)"},
+    {"from": "BG2.16", "to": "BG2.17", "divergence": "sat/asat: real vs unreal (Advaita) vs existent vs changing (Vishishtadvaita)"},
+    {"from": "BG7.4",  "to": "BG7.5",  "divergence": "para prakriti as the jiva (all schools) but its relation to Brahman differs"},
+    {"from": "BG9.29", "to": "BG9.29", "divergence": "samo 'ham: equality of the Lord vs special grace to devotees"},
+    {"from": "BG10.20","to": "BG10.20","divergence": "aham atma: identity (Advaita) vs indwelling controller (Vishishtadvaita/Dvaita)"},
+    {"from": "BG13.2", "to": "BG13.2", "divergence": "kshetrajna as the Lord in all fields: identity vs antaryamin"},
+    {"from": "BG15.7", "to": "BG15.7", "divergence": "mamaivamsho: apparent part (Advaita) vs real part/mode (Vishishtadvaita) vs eternally distinct reflection (Dvaita)"},
+    {"from": "BG15.16","to": "BG15.18","divergence": "two purushas and the Purushottama: reading of kshara/akshara"},
+    {"from": "BG18.61","to": "BG18.61","divergence": "the Lord turning beings mounted on a machine: maya vs real agency under the Lord"},
+    {"from": "BG18.66","to": "BG18.66","divergence": "sarva-dharman parityajya: renouncing means (Advaita) vs prapatti as the means (Vishishtadvaita)"}
+  ]
+}

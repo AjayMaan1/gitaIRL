@@ -1,0 +1,10 @@
+[Unit]
+Description=GitaIRL: weekly learner (L3 guidance, L4 exemplars, insight report)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/gitaIRL
+Environment=PYTHONUNBUFFERED=1
+# EDIT: point at the project venv's python
+ExecStart=%h/gitaIRL/.venv/bin/python3 scripts/learn/run.py --weekly

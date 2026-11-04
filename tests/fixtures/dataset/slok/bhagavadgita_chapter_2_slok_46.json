@@ -1,0 +1,17 @@
+{
+ "_id": "BG2.46",
+ "chapter": 2,
+ "verse": 46,
+ "slok": "यावानर्थ उदपाने सर्वतः संप्लुतोदके।\n\nतावान्सर्वेषु वेदेषु ब्राह्मणस्य विजानतः।।2.46।।",
+ "speaker": "श्रीभगवान्",
+ "transliteration": "yāvānartha udapāne sarvataḥ samplutodake",
+ "_fixture": "Offline test fixture in vedicscriptures format. Sanskrit is the verse text; English fields are fixture renderings for tests, not the original translators' words.",
+ "siva": {
+  "author": "Swami Sivananda",
+  "et": "2.46 To the Brahmana who has known the Self, all the Vedas are of as much use as is a reservoir of water in a place where there is a flood everywhere."
+ },
+ "gambir": {
+  "author": "Swami Gambirananda",
+  "et": "2.46 A Brahmana with realization has that much utility in all the Vedas as a man has in a well when there is a flood all around."
+ }
+}

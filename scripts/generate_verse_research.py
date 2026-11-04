@@ -15,11 +15,10 @@ Usage:
 
 import argparse
 import json
-import subprocess
 import sys
 from pathlib import Path
 
-sys.path.append(str(Path(__file__).parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from output_paths import (
     LATEST_VERSE_FILE,
@@ -27,36 +26,16 @@ from output_paths import (
     current_verse,
     ensure_verse_dir,
 )
+from llm import call_claude
+from verse_context import load_base, resolve_verse, update_state
 
 PROJECT_ROOT = Path(__file__).parent.parent
 
 
-def call_claude(prompt: str) -> str:
-    """Call Claude Code CLI in print mode and return the response text."""
-    result = subprocess.run(
-        ["claude", "-p", prompt],
-        capture_output=True,
-        text=True,
-        timeout=180,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(
-            f"claude CLI failed (exit {result.returncode}): "
-            f"{result.stderr.strip()[:300]}"
-        )
-    return result.stdout.strip()
-
-
 def load_verse_data(chapter=None, verse=None):
-    """Load verse data from verse dir or latest_gita_verse.json."""
-    if chapter is not None and verse is not None:
-        verse_file = verse_dir(chapter, verse) / "gita_verse.json"
-        if verse_file.exists():
-            with open(verse_file) as f:
-                return json.load(f)
-
-    with open(LATEST_VERSE_FILE) as f:
-        return json.load(f)
+    """Load the base verse JSON (identity asserted)."""
+    chapter, verse = resolve_verse(chapter, verse)
+    return load_base(chapter, verse)
 
 
 def build_research_prompt(verse_data):
@@ -72,24 +51,31 @@ def build_research_prompt(verse_data):
     sanskrit_lines = verse_data.get("sanskritLines", [])
     transliteration = verse_data.get("transliteration", "")
 
-    # All translations
-    translations = verse_data.get("translations", {})
+    src = verse_data.get("sources") or {}
+    literal = verse_data.get("literalTranslation") or {}
     translations_block = ""
-    for author, text in translations.items():
-        translations_block += f"**{author}:** {text}\n\n"
+    if literal.get("text"):
+        translations_block += f"**[LITERAL] {literal.get('author')} ({literal.get('tradition')}):** {literal['text']}\n\n"
+    for t in src.get("verseTranslations", []):
+        if t.get("key") != literal.get("sourceKey"):
+            translations_block += f"**{t['author']} ({t['tradition']}):** {t['text']}\n\n"
+    if not translations_block:
+        for author, text in (verse_data.get("translations") or {}).items():
+            translations_block += f"**{author}:** {text}\n\n"
 
-    # All commentaries
-    commentaries = verse_data.get("commentaries", {})
-    eng_commentaries = commentaries.get("english_commentaries", {})
-    if not eng_commentaries:
-        eng_commentaries = (
-            commentaries
-            if all(isinstance(v, str) for v in commentaries.values())
-            else {}
-        )
     commentaries_block = ""
-    for author, text in eng_commentaries.items():
-        commentaries_block += f"**{author}:** {text}\n\n"
+    for t in src.get("bhashyaTranslations", []):
+        commentaries_block += f"**{t['author']} ({t['tradition']}, bhashya):** {t['text']}\n\n"
+    for t in src.get("englishCommentaries", []):
+        commentaries_block += f"**{t['author']} ({t['tradition']}):** {t['text']}\n\n"
+
+    ctx = verse_data.get("context") or {}
+    context_block = ""
+    for c in ctx.get("previous", []):
+        context_block += f"- {c['id']} ({c.get('speaker','')}): {c.get('literalTranslation','')}\n"
+    context_block += f"- **{verse_id} (this verse)**\n"
+    for c in ctx.get("next", []):
+        context_block += f"- {c['id']} ({c.get('speaker','')}): {c.get('literalTranslation','')}\n"
 
     # Locked meaning if available
     locked = verse_data.get("lockedMeaning", {})
@@ -126,8 +112,11 @@ def build_research_prompt(verse_data):
 VERSE: {verse_id}
 Chapter: {chapter} ({chapter_name})
 Chapter Meaning: {chapter_meaning}
-Yoga Path: {yoga_path}
-Speaker: {speaker}
+Speaker: {speaker} — role: {verse_data.get('speakerRole', 'teacher')}, mode: {verse_data.get('verseMode', 'teaching')}
+{('Answered in: ' + str(verse_data.get('answeredIn'))) if verse_data.get('answeredIn') else ''}
+
+NEIGHBOURING VERSES (actual text, use these instead of memory):
+{context_block}
 
 Sanskrit:
 {chr(10).join(sanskrit_lines)}
@@ -137,7 +126,7 @@ Transliteration: {transliteration}
 TRANSLATIONS (all available):
 {translations_block if translations_block else "(none available)"}
 
-ENGLISH COMMENTARIES (all available):
+COMMENTARIES (bhashyas first, then modern; all available):
 {commentaries_block if commentaries_block else "(none available)"}
 
 CHAPTER SUMMARY:
@@ -167,9 +156,9 @@ Write a research document in MARKDOWN format with these sections:
 - Note any surprising or minority interpretations worth preserving
 
 ## Context in the Chapter
-- Where does this verse sit in the chapter's argument?
-- What comes before and after it? What is Krishna/speaker building toward?
-- How does this verse connect to the chapter's yoga path ({yoga_path})?
+- Where does this verse sit in the chapter's argument? Use ONLY the neighbouring verses supplied above.
+- What is the speaker building toward?
+- If the speaker is Arjuna or Sanjaya, say so plainly and state where (if anywhere) Krishna answers.
 
 ## What This Verse Does NOT Mean
 - Common misreadings or oversimplifications
@@ -188,7 +177,8 @@ RULES:
 - Be specific to THIS verse, not generic Gita wisdom
 - Write for someone who will create Instagram content from this research
 - If the locked meaning exists, your research should be consistent with it
-- Be honest about interpretive disagreements rather than forcing false consensus"""
+- Be honest about interpretive disagreements rather than forcing false consensus
+- Quote commentators ONLY with text that appears above, in quotation marks. Never attribute from memory."""
 
 
 def main():
@@ -199,16 +189,7 @@ def main():
     parser.add_argument("--verse", type=int, help="Verse number")
     args = parser.parse_args()
 
-    chapter = args.chapter
-    verse = args.verse
-
-    if chapter is None or verse is None:
-        cv = current_verse()
-        if cv:
-            chapter, verse = cv
-        else:
-            print("[ERROR] No chapter/verse specified and no latest_gita_verse.json found")
-            sys.exit(1)
+    chapter, verse = resolve_verse(args.chapter, args.verse)
 
     print(f"\n{'=' * 60}")
     print(f"  VERSE RESEARCH: Bhagavad Gita {chapter}.{verse}")
@@ -220,7 +201,7 @@ def main():
     print(f"  Generating deep research for {verse_id}...")
 
     prompt = build_research_prompt(verse_data)
-    research_text = call_claude(prompt)
+    research_text = call_claude(prompt, timeout=180)
 
     # Clean markdown fences if Claude wrapped the response
     if research_text.startswith("```markdown"):
@@ -242,6 +223,7 @@ def main():
         f.write("\n")
 
     print(f"  Saved: {research_path}")
+    update_state(chapter, verse, "research", "ok")
 
     # Print first few lines as preview
     lines = research_text.split("\n")

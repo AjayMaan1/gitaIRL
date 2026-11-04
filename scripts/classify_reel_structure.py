@@ -13,22 +13,25 @@ Usage:
 """
 
 import json
+import os
+from pathlib import Path
 import sys
 from typing import Dict, List, Any, Tuple
 
 # Famous verses that should always use Revelation structure with extended Sanskrit
 FAMOUS_VERSES = [
-    "BG 2.47",  # Karmanye vadhikaraste - Most famous verse
-    "BG 2.20",  # Soul is eternal
-    "BG 3.21",  # Great leaders set example
-    "BG 4.7",   # Whenever dharma declines, I manifest
-    "BG 4.8",   # To protect the good, destroy evil
-    "BG 9.22",  # I provide for devotees
-    "BG 11.33", # Vishvarupa - cosmic form
-    "BG 12.13", # The ideal devotee (beloved in South Indian tradition)
-    "BG 13.28", # Ramanuja's key verse - seeing God in all beings
-    "BG 15.15", # Shankaracharya's key verse - God in the heart of all
-    "BG 18.66", # Surrender to me alone
+    "BG2.47",  # Karmanye vadhikaraste - Most famous verse
+    "BG2.20",  # The Self is unborn and undying
+    "BG3.21",  # Great leaders set the example
+    "BG4.7",   # Whenever dharma declines, I manifest Myself
+    "BG4.8",   # Protection of the good, destruction of the wicked, establishing dharma
+    "BG9.22",  # I carry what My devotees lack and preserve what they have
+    "BG11.32", # kalo'smi - I am Time, destroyer of worlds (the verse Oppenheimer recalled)
+    "BG11.33", # Be merely the instrument, O Savyasachin
+    "BG12.13", # The ideal devotee (beloved in South Indian tradition)
+    "BG13.28", # Seeing the Lord equally in all beings (dataset numbering, 35-verse chapter 13)
+    "BG15.15", # I am seated in the hearts of all
+    "BG18.66", # Surrender to Me alone
 ]
 
 
@@ -45,8 +48,8 @@ STRUCTURE_BUILDERS = {}
 
 
 def is_famous_verse(verse_id: str) -> bool:
-    """Check if verse is culturally famous and deserves extended Sanskrit treatment."""
-    return verse_id in FAMOUS_VERSES
+    """Check if verse is culturally famous and deserves extended Sanskrit treatment (id spelling agnostic)."""
+    return (verse_id or "").replace(" ", "").upper() in FAMOUS_VERSES
 
 
 def estimate_english_word_count(verse_data: Dict[str, Any]) -> int:
@@ -491,7 +494,9 @@ def main():
                 force_structure = arg.split("=", 1)[1]
 
     # Load verse JSON
-    json_path = "output/latest_gita_verse.json"
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from output_paths import LATEST_VERSE_FILE, OUTPUT_DIR
+    json_path = str(LATEST_VERSE_FILE)
 
     if not os.path.exists(json_path):
         print(f"[ERROR] Verse JSON not found at: {json_path}")
@@ -524,7 +529,7 @@ def main():
 
         if args.ab_test:
             # Write candidates file
-            candidates_path = "output/structure-candidates.json"
+            candidates_path = str(OUTPUT_DIR / "structure-candidates.json")
             with open(candidates_path, "w", encoding="utf-8") as f:
                 json.dump(candidates, f, indent=2, ensure_ascii=False)
             print(f"[CLASSIFIER] ✓ Candidates written to {candidates_path}")

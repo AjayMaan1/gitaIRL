@@ -1,0 +1,46 @@
+{
+  "_comment": "Iconography rules applied in prompt generation (must / NEGATIVE blocks), library fallback exclusion, and image review (ruleViolations). The Gita is spoken on day one of the war, before the first arrow; nothing from later in the war may illustrate it.",
+  "version": 1,
+  "characters": {
+    "Sri Krishna": {
+      "must": ["Parthasarathi: the charioteer, UNARMED by his own vow", "holding reins and whip only", "four white horses", "Hanuman banner (kapi-dhvaja) on Arjuna's chariot", "peacock feather, yellow garment, Vaijayanti garland or Urdhva Pundra tilak depending on tradition"],
+      "mustNot": ["armour", "sword", "bow", "Sudarshana discus in hand on the battlefield (except Ch 11 cosmic form)", "fighting", "blood on Krishna"]
+    },
+    "Sri Krishna (Vishvarupa)": {
+      "onlyForChapters": [11],
+      "must": ["many arms and faces, the universe within the form", "blinding radiance"],
+      "mustNot": ["shown for any chapter other than 11"]
+    },
+    "Arjuna": {
+      "must": ["Gandiva bow", "Kshatriya warrior, human (no blue skin)", "conflicted, then resolved"],
+      "mustNot": ["blue skin", "peacock feather", "flute", "crown with peacock feather"]
+    },
+    "Sanjaya": {
+      "must": ["seated in the Hastinapura court, eyes half closed in divine vision (divya-drishti)", "simple robes"],
+      "mustNot": ["on the battlefield", "armour"]
+    },
+    "Dhritarashtra": {
+      "must": ["blind from birth (eyes unfocused or closed)", "seated on the throne, listening", "anxious, aged"],
+      "mustNot": ["blindfold (that is Gandhari, his wife, who covered her eyes by choice)", "reading", "looking at the battle"]
+    },
+    "Gandhari": {
+      "must": ["blindfolded by her own vow"],
+      "mustNot": []
+    }
+  },
+  "timeline": {
+    "gitaMoment": "Kurukshetra, day one, the two armies arrayed, before the first arrow",
+    "forbiddenEvents": ["Abhimanyu in the chakravyuha", "Bhishma on the bed of arrows", "Karna's chariot wheel stuck", "Drona's death", "Jayadratha's killing", "Ashwatthama's night raid", "Duryodhana's thigh broken", "Draupadi's disrobing", "the dice game", "the burning of Khandava forest", "Krishna lifting Govardhana (Vrindavan episodes are fine only for explicitly devotional Bhakti slides, never as the Gita scene)"]
+  },
+  "fusion": {
+    "mustNot": ["Shiva's trident or third eye on Krishna", "Buddha mudra or Buddhist robes on Krishna", "Christian halo with cross", "multi-armed Krishna outside Chapter 11", "angel wings", "Greek or Roman armour", "samurai or viking gear"]
+  },
+  "libraryTags": {
+    "library/abhimanyu": "post-gita",
+    "library/bhishma/bed-of-arrows-sacrifice.jpeg": "post-gita",
+    "library/karna": "post-gita",
+    "library/krishna/divine-cosmic-vishwarupa-1.jpeg": "vishvarupa",
+    "library/krishna/krishna-vishwarupa-blue-1.jpeg": "vishvarupa",
+    "library/krishna/krishna-vishwarupa-cosmic-purple-1.jpeg": "vishvarupa"
+  }
+}

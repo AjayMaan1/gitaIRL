@@ -14,6 +14,7 @@ Full mode: 12 variants (use --full-mode flag)
 
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 from datetime import datetime
@@ -40,6 +41,9 @@ from classify_hook_type import (
 )
 
 from creation_history import get_created_angle_slugs
+from llm import LLMError, call_claude_json
+from fidelity import require_locked, compose_apply_today, lock_hash, source_hash
+from verse_context import load_base, resolve_verse, update_state, IdentityError
 
 # ── Tonal Strategy Definitions ────────────────────────────────────────────────
 # Strategy = HOW the hook sounds (tone/voice)
@@ -54,6 +58,7 @@ Write as if you're describing a moment the viewer is living RIGHT NOW.
 Use second person ("you"). Be hyper-specific. Name the exact situation, not the category.
 Instead of "relationships are hard" → "You texted back immediately. They took six hours."
 The goal is instant recognition: "How does this account know my life?"
+Constraint: the mirror reflects the viewer's life, never rewrites the verse. The anchor meaning is the ground you stand on.
 """,
     },
     "reversal": {
@@ -63,6 +68,7 @@ Write as if you're about to prove something everyone believes is wrong.
 The tone should feel confident, slightly provocative, like a friend who knows a secret.
 Instead of "try to be present" → "Being present is terrible advice. Here's what actually works."
 The goal is pattern interrupt: "Wait, really? I need to hear this."
+Constraint: reverse a POPULAR belief, never the verse. If your reversal contradicts the anchor meaning or the literal translation, it is wrong, not clever.
 """,
     },
     "therapist": {
@@ -72,8 +78,22 @@ Write as if you're a therapist naming something the client hasn't seen yet.
 Clinical but warm. Use "your brain does X because Y" framing.
 Instead of "you overthink" → "Your brain replays that conversation because it's trying to solve a problem that doesn't have a solution."
 The goal is insight: "I never thought about it that way."
+Constraint: describe experience, not anatomy. No neuroscience mechanisms (no amygdala, dopamine, cortex, "wired"), no diagnoses, no therapy jargon. The Gita names patterns of mind; stay at that level.
 """,
     },
+}
+
+MODE_FRAMING = {
+    "teaching": "This verse is Krishna's teaching. You may say what Krishna teaches, but only what the literal translation supports.",
+    "question": (
+        "This verse is ARJUNA'S QUESTION or doubt, not Krishna's teaching. Frame it honestly: 'Arjuna asks...', "
+        "'Even Arjuna admitted...'. Any teaching you state must come from the answer verse named in the locked meaning "
+        "(answeredIn), never from the question itself."
+    ),
+    "praise": "This verse is Arjuna's praise or description. Do not invent a command. Describe what is seen and what it reveals.",
+    "narration": "This verse is narration (Sanjaya/Dhritarashtra). Do not invent a teaching. Describe the moment and why it matters.",
+    "resolution": "This verse is Arjuna's resolution after the teaching. Show the shift, do not invent a new teaching.",
+    "lament": "This verse is Arjuna's lament. Present it as the honest despair that precedes the teaching, never as Krishna's view.",
 }
 
 DEFAULT_STRATEGY = "mirror"  # Fallback if activeStrategy not set
@@ -86,8 +106,9 @@ ANGLE_DISTRIBUTION = [
     ("Self-Awareness", "recognition: the realization moment", 1),
     ("Modern Life", "integration: the Tuesday morning version", 1),
     ("Psychology", "clarity: why your mind works this way", 1),
+    ("Teaching/Devotion", "reverence: what this verse asks you to trust, stated plainly and without a modern costume", 1),
     ("Short-Form", "impact: the sharpest possible version", 1),
-]  # = 6 variants
+]  # = 7 variants
 
 # Full distribution for --full-mode (12 variants for 4-6 final versions)
 ANGLE_DISTRIBUTION_FULL = [
@@ -97,8 +118,9 @@ ANGLE_DISTRIBUTION_FULL = [
     ("Modern Life", "integration: the Tuesday morning version", 2),
     ("Psychology", "clarity: why your mind works this way", 2),
     ("Philosophical", "depth: the cosmic dimension", 1),
+    ("Teaching/Devotion", "reverence: what this verse asks you to trust, stated plainly and without a modern costume", 1),
     ("Short-Form", "impact: the sharpest possible version", 1),
-]  # = 12 variants
+]  # = 13 variants
 
 
 def load_verse_data(date_str: str = None, chapter: int = None, verse: int = None) -> Dict[str, Any]:
@@ -150,79 +172,47 @@ def estimate_duration(variant: Dict[str, Any]) -> int:
     return duration
 
 
-def call_claude(prompt: str) -> str:
-    """Call Claude Code CLI in print mode and return the response text."""
-    result = subprocess.run(
-        ["claude", "-p", prompt],
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"claude CLI failed (exit {result.returncode}): {result.stderr.strip()[:300]}")
-    return result.stdout.strip()
+_GLOSSARY_CACHE: Dict[str, Any] = {}
+_PLAYBOOK_CACHE: Dict[str, Any] = {}
 
 
-def extract_json(text: str) -> Any:
-    """Extract JSON from a response that may contain markdown code blocks."""
-    if "```json" in text:
-        text = text.split("```json")[1].split("```")[0].strip()
-    elif "```" in text:
-        text = text.split("```")[1].split("```")[0].strip()
-    return json.loads(text)
-
-
-def rate_variant(variant: Dict[str, Any]) -> Dict[str, float]:
-    """
-    Rate variant on 5 dimensions using Claude Code CLI.
-    Returns rating dict with scores 1-10 for each dimension.
-    """
-    rating_prompt = f"""Rate this Gita verse reel variant on 5 dimensions (scale 1-10):
-
-Hook: "{variant['hookQuestion']}"
-Daily Life Example: "{variant['dailyLifeExample']}"
-Takeaway: "{variant['takeaway']}"
-Apply Today: "{variant['applyToday']}"
-
-Dimensions:
-1. hookStrength: Does it stop the scroll? Gut-punch/paradox/urgent question > bland statement.
-2. specificity: Hyper-specific scenario > generic advice. Names archetype > describes category.
-3. emotionalAngle: Fresh entry point > repeated pattern. Triggers tag-a-friend instinct.
-4. coherence: Hook through takeaway feels like one arc > disconnected slides.
-5. shareability: Would someone save or tag a friend in this?
-
-Return ONLY valid JSON:
-{{
-  "hookStrength": 8,
-  "specificity": 9,
-  "emotionalAngle": 7,
-  "coherence": 9,
-  "shareability": 8,
-  "overall": 8.2
-}}"""
-
+def _learning_blocks(verse_data: Dict[str, Any], angle: str) -> str:
+    """guidance_block (L3) + exemplar_block (L4) from the Playbook. Empty strings when there is no
+    Playbook yet or nothing learned — the prompt is then byte-identical to the pre-learning prompt."""
+    if os.environ.get("GITA_DISABLE_LEARNING_BLOCKS") == "1":
+        return ""
     try:
-        rating_text = call_claude(rating_prompt)
-        rating = extract_json(rating_text)
+        if "pb" not in _PLAYBOOK_CACHE:
+            from playbook import load as _load_pb
+            _PLAYBOOK_CACHE["pb"] = _load_pb()
+        pb = _PLAYBOOK_CACHE["pb"]
+        from learn.qa_guidance import guidance_block
+        from learn.exemplars import exemplar_block
+        out = guidance_block(pb)
+        out += exemplar_block(pb, angle, verse_data.get("_id", ""))
+        return ("\n" + out) if out else ""
+    except Exception as e:  # noqa: BLE001 — learning context is optional; generation must never fail because of it
+        print(f"      [WARN] learning blocks unavailable: {e}")
+        return ""
 
-        # Calculate overall if not provided
-        if "overall" not in rating:
-            dimensions = ["hookStrength", "specificity", "emotionalAngle", "coherence", "shareability"]
-            rating["overall"] = round(sum(rating[d] for d in dimensions) / len(dimensions), 1)
 
-        return rating
-
-    except Exception as e:
-        print(f"      [WARNING] Rating failed: {e}")
-        # Return neutral ratings on failure
-        return {
-            "hookStrength": 5,
-            "specificity": 5,
-            "emotionalAngle": 5,
-            "coherence": 5,
-            "shareability": 5,
-            "overall": 5.0
-        }
+def _glossary_block() -> str:
+    """Protected-term glossary injected into every generation prompt (WP10)."""
+    if "text" in _GLOSSARY_CACHE:
+        return _GLOSSARY_CACHE["text"]
+    gp = Path(__file__).resolve().parent / "data" / "glossary.json"
+    dp = Path(__file__).resolve().parent / "data" / "drift-phrases.json"
+    lines = ["**TERMINOLOGY (protected terms; use an allowed rendering or the Sanskrit with a gloss):**"]
+    try:
+        terms = json.load(open(gp)).get("terms", {})
+        for term, spec in terms.items():
+            lines.append(f"- {term}: allowed = {', '.join(spec['allowed'][:3])}; never = {', '.join(spec['disallowed'][:3])}")
+        drift = json.load(open(dp)).get("hard", [])
+        lines.append("**BANNED PHRASES (hard fail):** " + ", ".join(drift[:30]))
+    except (OSError, json.JSONDecodeError, KeyError):
+        return ""
+    _GLOSSARY_CACHE["text"] = "\n".join(lines) + "\n"
+    return _GLOSSARY_CACHE["text"]
 
 
 def create_variant(
@@ -230,76 +220,104 @@ def create_variant(
     angle: str,
     approach: str,
     variant_index: int,
+    research_notes: str = "",
+    feedback: List[str] = None,
+    slot_index: int = None,
 ) -> Dict[str, Any]:
     """
-    Generate a single text variant for given angle using Claude Code CLI.
+    Generate a single text variant for given angle.
 
-    Returns variant dict with hook, summary, takeaway, example, applyToday.
+    slot_index: position of this job across ALL variants of the run (0..n-1). Used for per-variant
+    tone assignment (toneAssignments[slot_index]); variant_index is per-angle and is 0 for every angle
+    in the default distribution, which is why it cannot be used for that.
+
+    Returns variant dict, or a dict with "generationFailed": True (callers drop it).
     """
-
-    # Build context from verse data
     verse_id = verse_data.get("_id", "")
     theme = verse_data.get("theme", "saffron")
-    yoga_path = verse_data.get("yogaPath", "")
     speaker = verse_data.get("speaker", "Sri Krishna")
-
-    # Get Sanskrit and translations for context
+    mode = verse_data.get("verseMode", "teaching")
+    unit_label = (verse_data.get("verseRef") or {}).get("unitLabel", "")
     sanskrit_lines = verse_data.get("sanskritLines", [])
-    translations = verse_data.get("translations", {})
+    literal = verse_data.get("literalTranslation") or {}
 
-    # Sample 2-3 translations for context
-    sample_translations = []
-    for author, text in list(translations.items())[:3]:
-        sample_translations.append(f"{author}: {text}")
+    # Two or three credited translations, tradition-tagged, literal first
+    translations_block = []
+    if literal.get("text"):
+        translations_block.append(f"[LITERAL, shown to the viewer] {literal.get('author')} ({literal.get('tradition')}): {literal['text']}")
+    for t in (verse_data.get("sources") or {}).get("verseTranslations", [])[:4]:
+        if t.get("key") == literal.get("sourceKey"):
+            continue
+        translations_block.append(f"{t['author']} ({t['tradition']}): {t['text']}")
+        if len(translations_block) >= 4:
+            break
 
-    # Classify hook type for this verse + angle combination
-    hook_type_key, hook_type_def = get_hook_type_for_angle(
-        verse_data, angle, variant_index
-    )
+    hook_type_key, hook_type_def = get_hook_type_for_angle(verse_data, angle, variant_index)
     hook_type_block = get_hook_type_prompt_block(hook_type_key)
 
-    # Get today's tonal strategy
-    active_strategy = verse_data.get("activeStrategy", DEFAULT_STRATEGY)
+    # Tone per VARIANT (L1 via select_daily_strategy → toneAssignments; audit B9). Falls back to the
+    # day-level activeStrategy when no per-variant assignment exists (legacy / standalone runs).
+    tone_assignments = verse_data.get("toneAssignments") or []
+    _slot = slot_index if slot_index is not None else variant_index
+    active_strategy = (tone_assignments[_slot % len(tone_assignments)] if tone_assignments
+                       else verse_data.get("activeStrategy", DEFAULT_STRATEGY))
     strategy_info = STRATEGY_PROMPTS.get(active_strategy, STRATEGY_PROMPTS[DEFAULT_STRATEGY])
     strategy_block = strategy_info["tone_instruction"]
 
-    # Build locked meaning constraint block (if available)
-    locked_meaning = verse_data.get("lockedMeaning", {})
-    if locked_meaning.get("locked"):
-        tension = locked_meaning.get("tension", "")
-        tension_line = f"\nVerse Tension: {tension}" if tension else ""
-        meaning_block = f"""
+    locked_meaning = require_locked(verse_data, "generate_text_variants")
+    tension = locked_meaning.get("tension")
+    tension_line = f"\nVerse Tension: {tension}" if tension else "\nVerse Tension: none. Do not manufacture a paradox; surface the most important implication instead."
+    answered = locked_meaning.get("answeredIn") or verse_data.get("answeredIn")
+    answered_line = f"\nAnswered in: {answered}" if answered else ""
+    meaning_block = f"""
 **LOCKED MEANING (DO NOT CONTRADICT):**
 Anchor: {locked_meaning.get('anchorMeaning', '')}
 Principle: {locked_meaning.get('universalPrinciple', '')}
-Boundary: {locked_meaning.get('meaningBoundary', '')}{tension_line}
+Boundary: {locked_meaning.get('meaningBoundary', '')}{tension_line}{answered_line}
 
 Your variant MUST teach this same meaning. The angle changes WHO you are speaking to
 and which emotional door you open, not WHAT you are teaching. Every field must be
 traceable to the anchor meaning above.
-
-The verse tension is the raw material for the hook. Surface it, do not invent a
-different tension. The hook should make the viewer feel this specific paradox.
 """
-    else:
-        meaning_block = ""
+
+    glossary_block = _glossary_block()
+    feedback_block = ""
+    if feedback:
+        notes = "\n".join(f"  - {x}" for x in feedback[:12])
+        feedback_block = f"""
+**PREVIOUS ATTEMPT FOR THIS ANGLE WAS REJECTED BY THE FIDELITY GATE. Reviewer notes:**
+{notes}
+Fix these specifically. Stay strictly inside the locked meaning and the literal translation. Do not repeat the rejected framing.
+"""
+    research_block = feedback_block
+    # Cross-run learning (HLD §4.4): what recently FAILED on this account (L3) and what recently WON (L4).
+    # Both are style/warning context only; every output still goes through lint → entailment → Judge →
+    # Red Team for THIS verse, so neither block can carry a claim past the gates.
+    research_block += _learning_blocks(verse_data, angle)
+    if research_notes:
+        research_block += f"\n**RESEARCH NOTES (context, do not quote commentators by name unless quoting verbatim):**\n{research_notes[:3500]}\n"
 
     generation_prompt = f"""Generate a Gita reel text variant for this verse:
 
-**Verse:** {verse_id}
-**Speaker:** {speaker}
+**Verse:** {verse_id} ({unit_label})
+**Speaker:** {speaker} (mode: {mode})
+**Speaker framing:** {MODE_FRAMING.get(mode, MODE_FRAMING['teaching'])}
 **Theme:** {theme}
-**Yoga Path:** {yoga_path}
 
 **Sanskrit:**
 {chr(10).join(sanskrit_lines)}
 
-**Sample Translations:**
-{chr(10).join(sample_translations)}
-{meaning_block}
+**Translations (the first one is shown verbatim to the viewer under the Sanskrit):**
+{chr(10).join(translations_block)}
+{meaning_block}{research_block}
 **Angle:** {angle} (emotional entry: {approach}, variant {variant_index + 1})
 
 {strategy_block}
+{glossary_block}
+YOU ARE NOT TRANSLATING. The literal translation above is displayed to the viewer, credited. Your job is to
+explain it in this angle's language. Never write "Krishna says X" or "this verse says X" unless X is present in
+the literal translation. Do not adopt tradition specific vocabulary (e.g. "Krishna consciousness",
+"Supreme Personality of Godhead") unless it appears in the literal translation.
 
 Generate content for a 9:16 vertical reel with these fields:
 
@@ -312,90 +330,51 @@ Generate content for a 9:16 vertical reel with these fields:
    - NEVER: "This verse teaches us..." or "In the Bhagavad Gita..."
    - Must work standalone without Gita context
    - Must be grounded in a moment the viewer has LIVED, not a concept they should KNOW.
-     Test: could you overhear this at a coffee shop, in a group chat, or on a late night drive?
-     If it sounds like a lecture stage or a philosophy podcast intro, rewrite it.
-   - The verse tension is your engine, but the viewer's Tuesday afternoon is your fuel.
-     Surface the tension through THEIR experience, not through the verse's vocabulary.
+   - NO statistics, percentages, or named public figures. Times of day are fine.
+   - If the hook uses "I", the "I" is the viewer's own voice, never Krishna's.
 
 2. **overallSummary** (2-3 sentences, STRICT 35-50 word limit)
-   - This text appears word-by-word on screen at 3.5 words/second
-   - Over 50 words = the English slide alone exceeds 15 seconds
+   - This text appears word-by-word on screen BELOW the credited literal translation
    - Must directly express the anchor meaning in this angle's language
-   - Deliver ONLY the verse teaching: what the speaker says and what it means
+   - Deliver ONLY the verse meaning: what the speaker says and what it means
    - Do NOT include life examples, philosophical extensions, or lists of analogies
-   - Life examples belong in dailyLifeExample. Philosophy belongs in takeaway.
-   - Plain English, direct, modern language. Write like you're explaining to a friend, not a student.
-   - NO Sanskrit terms (no kṛpayā, no dehatma buddhi, no technical vocabulary)
-   - NO commentator names or references (no Prabhupada, no Madhusūdana, no Shankaracharya)
-   - NO scholarly analogies from commentaries (no drowning man parable, no rope/snake analogy)
-   - Sanskrit terms and commentator insights belong in captionExpansion, NOT here
+   - Plain English, direct, modern language. Sanskrit terms only inline with an English gloss, and only if they carry meaning English cannot
+   - NO commentator names (no Prabhupada, no Shankaracharya) and NO scholarly analogies from commentaries
    - If the verse has multiple ideas, pick the ONE most powerful
-   - This slide should feel like a wise friend telling you something over coffee, not a lecture
 
 3. **takeaway** (1-2 bold sentences that land with impact)
    - Must be derivable from the universal principle
-   - Must be the kind of line someone screenshots and sends to a friend at 1 AM
    - Test: would this work as a standalone text on a black background?
    - Rhythm matters: short sentences land harder. Parallel structure sticks.
-   - BAD: "We should remember that our actions define us more than our intentions." (restatement, passive, forgettable)
-   - GOOD: "Your intentions comfort you. Your actions define you." (quotable, parallel, screenshot worthy)
-   - Better to be sharp than comprehensive
 
 4. **dailyLifeExample** (2-3 sentences, STRICT 35-50 word limit, {angle} focus, be visceral)
    - Must illustrate the same principle as the anchor meaning, not a different one
-   - This text may appear word-by-word on screen at 3.5 words/second
-   - Over 50 words = the dailyLife slide alone exceeds 15 seconds
-   - SHOW the moment, don't EXPLAIN the principle
-   - Include at least ONE sensory detail: what does the moment look, sound, or feel like?
+   - SHOW the moment, don't EXPLAIN the principle. Include at least ONE sensory detail.
    - Use archetypal characters: "That friend who...", "Your coworker who..."
-   - BAD: "That friend who reads every self help book but never changes." (explains)
-   - GOOD: "That friend who highlights every page of Atomic Habits. Dog eared, tabbed, annotated. Still hits snooze six times every morning." (shows)
-   - Test: does the reader SEE a specific person in their life? Can they picture the scene?
-   - Triggers share instinct (tag a friend psychology)
 
 5. **applyTodayContext** (1 sentence, the trigger moment that activates the action)
-   - Must specify WHEN this applies: a trigger moment from daily life
    - Pattern: "Next time you [specific recognizable trigger],"
-   - The trigger must be something that happens at least weekly (not rare events)
-   - BAD: "When you reflect on your choices," (passive, no trigger)
-   - GOOD: "Next time you open your mouth to give advice nobody asked for,"
-   - This renders smaller and muted on screen, it is the runway not the landing
+   - The trigger must be something that happens at least weekly
 
 6. **applyTodayEmphasis** (1 sentence, the concrete action or sharp question)
    - MUST start with a capital letter
    - MUST be something the viewer can DO in under 60 seconds, or a question that changes what they do next
    - BANNED: "Notice...", "Observe...", "Reflect on...", "Be mindful of...", "Pay attention to...", "Consider...", "Think about...", "Remember that..."
-   - PREFERRED patterns:
-     * Sharp question: "Is this my voice or my fear talking?"
-     * Concrete action: "Close your mouth. Let them figure it out."
-     * Stop doing: "Stop explaining yourself to people who didn't ask."
-   - Test: if the viewer does this, will something DIFFERENT happen in the next 5 minutes? If nothing changes, the CTA is too passive.
-   - This renders LARGE and BOLD on screen, it is the visual anchor
+   - The action must enact the universal principle, never contradict the boundary
 
-7. **captionExpansion** (3-6 sentences, optional but encouraged)
-   - The rich emotional layer that does not fit on the reel screen
-   - Life examples, philosophical extensions, "here is why this matters"
-   - This goes in the Instagram caption only, NOT in the video
-   - Write as if continuing the overallSummary for readers who want depth
-   - This is where vivid imagery, analogy lists, and deeper reflection belong
+7. **captionExpansion** (3-6 sentences)
+   - The rich layer for the Instagram caption, continuing the overallSummary for readers who want depth
+   - You MAY name a Sanskrit term with its meaning. You may NOT attribute statements to named commentators
+     unless you quote them verbatim from the translations above, in quotation marks.
+   - No New Age vocabulary (manifest, vibration, universe has a plan), no therapy jargon, no neuroscience claims
 
 **CRITICAL RULES:**
 - NO hyphens or dashes (use commas or periods instead)
 - NO Hindi words (Sanskrit is OK if inline with English)
 - PRIORITIZE CLARITY AND MEANING over word count, but respect the 50 word ceiling on overallSummary
-- If the verse teaching needs more than 50 words to land, put the overflow in captionExpansion
-- Don't cut essential concepts; redistribute them across the right fields
 - {angle} angle must be OBVIOUS in the hook and daily life example
 
-**ALSO self-rate your output on these 5 dimensions (scale 1-10):**
-1. hookStrength: Does it stop the scroll? Gut-punch/paradox/urgent question > bland statement.
-2. specificity: Hyper-specific scenario > generic advice. Names archetype > describes category.
-3. emotionalAngle: Fresh entry point > repeated pattern. Triggers tag-a-friend instinct.
-4. coherence: Hook through takeaway feels like one arc > disconnected slides.
-5. shareability: Would someone save or tag a friend in this?
-6. overall: Weighted average (be honest, not generous).
-
-Return ONLY valid JSON with content AND ratings in a single object:
+Return ONLY valid JSON:
 {{
   "hookQuestion": "...",
   "overallSummary": "...",
@@ -403,64 +382,35 @@ Return ONLY valid JSON with content AND ratings in a single object:
   "dailyLifeExample": "...",
   "applyTodayContext": "...",
   "applyTodayEmphasis": "...",
-  "captionExpansion": "...",
-  "aiRating": {{
-    "hookStrength": 8,
-    "specificity": 9,
-    "emotionalAngle": 7,
-    "coherence": 9,
-    "shareability": 8,
-    "overall": 8.2
-  }}
+  "captionExpansion": "..."
 }}"""
 
     try:
-        variant_text = call_claude(generation_prompt)
-        variant = extract_json(variant_text)
-
-        # Compose applyToday from split fields for backward compat
-        if "applyTodayContext" in variant and "applyTodayEmphasis" in variant:
-            variant["applyToday"] = f'{variant["applyTodayContext"]} {variant["applyTodayEmphasis"]}'
-        elif "applyToday" not in variant:
-            variant["applyToday"] = variant.get("applyTodayEmphasis", variant.get("applyTodayContext", ""))
-
-        # Extract inline rating (P2: merged generate+rate)
-        if "aiRating" in variant:
-            rating = variant["aiRating"]
-            # Ensure overall is present
-            if "overall" not in rating:
-                dims = ["hookStrength", "specificity", "emotionalAngle", "coherence", "shareability"]
-                present = [rating[d] for d in dims if d in rating]
-                rating["overall"] = round(sum(present) / len(present), 1) if present else 5.0
-        else:
-            # Model didn't include rating; fall back to separate call
-            variant["aiRating"] = rate_variant(variant)
-
-        # Add metadata
+        variant = call_claude_json(generation_prompt)
+        if not isinstance(variant, dict):
+            raise LLMError("variant is not a JSON object")
+        required = ["hookQuestion", "overallSummary", "takeaway", "dailyLifeExample", "applyTodayContext", "applyTodayEmphasis"]
+        missing = [k for k in required if not str(variant.get(k, "")).strip()]
+        if missing:
+            raise LLMError(f"variant missing fields: {missing}")
+        variant.pop("aiRating", None)  # self-rating is not a signal
+        variant.setdefault("captionExpansion", "")
+        variant["applyToday"] = compose_apply_today(variant)
         variant["angle"] = angle
         variant["approach"] = approach
         variant["hookType"] = hook_type_key
         variant["hookTypeLabel"] = hook_type_def["label"]
         variant["hookStrategy"] = active_strategy
-
+        variant["verseId"] = verse_id
+        variant["verseMode"] = mode
+        variant["sourceHash"] = verse_data.get("sourceHash") or source_hash(verse_data)
+        variant["lockHash"] = lock_hash(locked_meaning)
+        variant["literalTranslation"] = literal
+        variant["fidelity"] = {"gatePassed": False, "vetoed": False, "vetoReasons": [], "panelStage": "pending"}
         return variant
-
     except Exception as e:
         print(f"      [ERROR] Failed to generate variant for {angle}: {e}")
-        # Return fallback variant
-        return {
-            "hookQuestion": f"[Generation failed for {angle}]",
-            "overallSummary": "Error generating content.",
-            "takeaway": "Please regenerate this variant.",
-            "dailyLifeExample": "Content generation encountered an error.",
-            "applyToday": "Retry generation.",
-            "applyTodayContext": "",
-            "applyTodayEmphasis": "Retry generation.",
-            "angle": angle,
-            "approach": approach,
-            "aiRating": {"hookStrength": 5, "specificity": 5, "emotionalAngle": 5,
-                         "coherence": 5, "shareability": 5, "overall": 5.0},
-        }
+        return {"generationFailed": True, "angle": angle, "approach": approach, "error": str(e)}
 
 
 # Angles where dailyLife scenario is the default main content slide
@@ -491,6 +441,9 @@ def determine_reel_structure(angle: str, estimated_duration: int) -> tuple[str, 
 
     Returns: (structure_name, reel_flow)
     """
+    if angle == "Teaching/Devotion":
+        return "Teaching", list(STRUCTURE_FLOWS["english"])
+
     if angle == "Short-Form":
         return "Punchy", [
             {"type": "hook", "durationSeconds": 3},
@@ -509,6 +462,8 @@ def generate_text_variants(
     num_variants: int = None,
     full_mode: bool = False,
     include_created: bool = False,
+    only_angles: List[str] = None,
+    feedback: Dict[str, List[str]] = None,
 ) -> List[Dict[str, Any]]:
     """
     Generate text variants across different content angles.
@@ -540,13 +495,32 @@ def generate_text_variants(
         distribution = ANGLE_DISTRIBUTION
         total_variants = 6
 
-    # Gate by approved life areas (from lock_verse_meaning.py)
+    # Fidelity precondition: the meaning must be locked (or manually approved) before anything is generated.
     ch = verse_data.get("chapter", 0)
     vs = verse_data.get("verse", 0)
-    locked_meaning = verse_data.get("lockedMeaning", {})
+    locked_meaning = require_locked(verse_data, "generate_text_variants")
     approved_areas = locked_meaning.get("approved_areas", [])
+    if not approved_areas:
+        print("  [AREA GATE] No approved life areas in the lock; generating Self-Awareness and Short-Form only")
+        approved_areas = ["Self-Awareness", "Short-Form"]
 
-    if approved_areas and locked_meaning.get("locked"):
+    # Research notes (generated after the lock) are context for the writer
+    research_notes = ""
+    try:
+        rp = verse_dir(ch, vs) / "verse-research.md"
+        if rp.exists():
+            research_notes = rp.read_text()
+    except OSError:
+        research_notes = ""
+
+    if only_angles:
+        wanted = {normalize_angle(a) for a in only_angles}
+        distribution = [(a, ap, c) for a, ap, c in distribution if normalize_angle(a) in wanted]
+        total_variants = sum(c for _, _, c in distribution)
+        include_created = True   # repairs regenerate angles that already exist
+    feedback = feedback or {}
+
+    if approved_areas:
         before_count = len(distribution)
         gated = []
         for angle_name, approach, count in distribution:
@@ -598,7 +572,8 @@ def generate_text_variants(
 
     # Run all variant generation in parallel (P1)
     # Semaphore limits concurrency to avoid API rate limits
-    MAX_CONCURRENT = 3
+    # Bounded by the orchestrator's global LLM semaphore when run through the DAG; this is only the local cap.
+    MAX_CONCURRENT = int(os.environ.get("GITA_WRITER_CONCURRENCY", "12"))
 
     async def generate_one_async(
         sem: asyncio.Semaphore,
@@ -613,9 +588,15 @@ def generate_text_variants(
         async with sem:
             print(f"  [{job_index + 1}/{total_jobs}] Creating {tag} ({angle_name})...")
             loop = asyncio.get_event_loop()
+            fb = feedback.get(normalize_angle(angle_name)) or feedback.get(angle_name)
             variant = await loop.run_in_executor(
-                None, create_variant, verse_data, angle_name, approach, variant_index
+                None, create_variant, verse_data, angle_name, approach, variant_index, research_notes, fb, job_index
             )
+            if fb and not variant.get("generationFailed"):
+                variant["repairFeedback"] = fb
+            if variant.get("generationFailed"):
+                print(f"      ✗ {vid} dropped (generation failed: {variant.get('error', '')[:80]})")
+                return variant
 
             # Post-process: duration, structure, ID
             duration = estimate_duration(variant)
@@ -626,9 +607,7 @@ def generate_text_variants(
             variant["reelFlow"] = flow
             variant["id"] = vid
 
-            rating = variant.get("aiRating", {})
-            overall = rating.get("overall", 5.0)
-            print(f"      ✓ {vid} complete (Rating: {overall}/10, {duration}s)")
+            print(f"      ✓ {vid} complete ({duration}s)")
 
             return variant
 
@@ -643,7 +622,11 @@ def generate_text_variants(
     print(f"Generating {total_jobs} variant(s) in parallel (max {MAX_CONCURRENT} concurrent)...\n")
     variants = asyncio.run(generate_all_async())
 
-    return list(variants)
+    kept = [v for v in variants if not v.get("generationFailed")]
+    dropped = len(variants) - len(kept)
+    if dropped:
+        print(f"  [DROP] {dropped} variant(s) failed generation and were discarded (no placeholder content is kept)")
+    return kept
 
 
 def save_text_variants(variants: List[Dict[str, Any]], verse_data: Dict[str, Any], output_dir: Path = None):
@@ -658,12 +641,17 @@ def save_text_variants(variants: List[Dict[str, Any]], verse_data: Dict[str, Any
     vs = verse_data.get("verse", 0)
 
     output = {
+        "schemaVersion": 2,
         "verse": verse_data.get("_id", ""),
+        "verseRef": verse_data.get("verseRef", {}),
         "chapter": ch,
         "verse_number": vs,
+        "sourceHash": verse_data.get("sourceHash", ""),
+        "lockHash": lock_hash(verse_data.get("lockedMeaning", {})),
         "theme": verse_data.get("theme", "saffron"),
         "yogaPath": verse_data.get("yogaPath", ""),
         "speaker": verse_data.get("speaker", "Sri Krishna"),
+        "verseMode": verse_data.get("verseMode", "teaching"),
         "generatedAt": datetime.now().isoformat(),
         "variants": variants
     }
@@ -696,6 +684,12 @@ def main():
                         help="Generate 12 variants (default: 6 optimized for 1-2 final versions)")
     parser.add_argument("--include-created", action="store_true",
                         help="Include angles already in creation history (force regenerate)")
+    parser.add_argument("--angles", type=str, default=None,
+                        help="Comma-separated angle slugs/names to (re)generate only (repair mode)")
+    parser.add_argument("--feedback-file", type=str, default=None,
+                        help="JSON {angleSlug: [reviewer notes]} injected into the prompt (repair mode)")
+    parser.add_argument("--replace", action="store_true",
+                        help="Merge into the existing text-variants.json, replacing same-id variants")
     args = parser.parse_args()
 
     # Resolve chapter/verse
@@ -733,10 +727,23 @@ def main():
     print(f"Generating text variants for {label}...")
     print(f"Mode: {mode_str}\n")
 
-    # Load verse data
+    # Load verse data (base JSON with identity assertion)
     print("Loading verse data...")
-    verse_data = load_verse_data(date_str=date_str, chapter=ch, verse=vs)
+    if ch is not None and vs is not None:
+        try:
+            verse_data = load_base(ch, vs)
+        except IdentityError as e:
+            print(f"[ERROR] {e}")
+            sys.exit(2)
+    else:
+        verse_data = load_verse_data(date_str=date_str, chapter=ch, verse=vs)
     print(f"✓ Loaded {verse_data.get('_id', 'unknown verse')}\n")
+
+    only_angles = [a.strip() for a in args.angles.split(",") if a.strip()] if args.angles else None
+    feedback = {}
+    if args.feedback_file:
+        with open(args.feedback_file) as f:
+            feedback = {normalize_angle(k): v for k, v in json.load(f).items()}
 
     # Generate variants
     variants = generate_text_variants(
@@ -744,10 +751,27 @@ def main():
         num_variants=args.num_variants,
         full_mode=args.full_mode,
         include_created=args.include_created,
+        only_angles=only_angles,
+        feedback=feedback,
     )
 
-    # Sort by rating (highest first)
-    variants_sorted = sorted(variants, key=lambda v: v["aiRating"]["overall"], reverse=True)
+    if not variants:
+        print("[ERROR] No variants generated (all failed or all angles gated). Nothing saved.")
+        sys.exit(1)
+    variants_sorted = list(variants)
+    if args.replace:
+        existing_path = output_dir / "text-variants.json"
+        if existing_path.exists():
+            with open(existing_path) as f:
+                existing = json.load(f).get("variants", [])
+            new_ids = {v["id"] for v in variants_sorted}
+            rounds = {v["id"]: int(v.get("repairRound", 0)) for v in existing}
+            for v in variants_sorted:
+                v["repairRound"] = rounds.get(v["id"], 0) + 1
+            variants_sorted = [v for v in existing if v["id"] not in new_ids] + variants_sorted
+            print(f"  [REPLACE] merged {len(new_ids)} regenerated variant(s) into {len(variants_sorted)} total")
+    if ch is not None and vs is not None:
+        update_state(ch, vs, "generate", "ok", count=len(variants_sorted))
 
     # Save to file
     output_file = save_text_variants(variants_sorted, verse_data, output_dir)
@@ -759,9 +783,9 @@ def main():
     print(f"Verse: {verse_data.get('_id', 'unknown')}")
     print(f"Total variants: {len(variants)}")
     print(f"Output: {output_file}")
-    print("\nTop 3 by AI rating:")
-    for v in variants_sorted[:3]:
-        print(f"  {v['id']} ({v['angle']}): {v['aiRating']['overall']}/10 — \"{v['hookQuestion']}\"")
+    print("\nVariants (unranked until the expert panel gate runs):")
+    for v in variants_sorted:
+        print(f"  {v['id']} ({v['angle']}): \"{v['hookQuestion']}\"")
     print("\nNext step: Review variants with:")
     print(f"  python3 scripts/present_variants.py --chapter {ch} --verse {vs}")
     print("="*60)

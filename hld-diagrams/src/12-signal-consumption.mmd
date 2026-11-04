@@ -1,0 +1,45 @@
+flowchart LR
+  classDef code fill:#e6f4ea,stroke:#2f855a,color:#111
+  classDef prompt fill:#fff8e1,stroke:#b7791f,color:#111
+  classDef planned fill:#f7f7f7,stroke:#999,color:#555,stroke-dasharray:5 5
+  classDef never fill:#fde8e8,stroke:#c53030,color:#111
+
+  PB[("Playbook<br/>(Phase 2)")]:::planned
+
+  subgraph STRAT["strategy node  — CODE decides, model never sees numbers"]
+    s1["L1: sample θ ~ Normal(μ_arm, σ²_arm) per factor<br/>value = θ × admissibility(arm, verseMode)<br/>hard bounds first: reversal ✗ on hazard/conservative;<br/>statistical_anchor ✗ without facts whitelist"]:::planned
+    s2["writes per variant: hookStrategy, preferred hook types,<br/>ctaIntent, visualStyle, slot + propensity → manifest.experiments"]:::planned
+  end
+
+  subgraph GEN["generate_text_variants.create_variant()  — the ONLY creative prompt"]
+    direction TB
+    p1["meaning_block  (locked anchor / principle / boundary)  — unchanged, immutable"]:::prompt
+    p2["strategy_block  ← tone arm  (today: day-rotated mirror/reversal/therapist)"]:::prompt
+    p3["hook_type_block  ← hook-type arm  (today: classifier + preferredHookTypes bias)"]:::prompt
+    p4["feedback_block  ← THIS run's judge/red-team/lint notes on a rejected draft  (exists today)"]:::prompt
+    p5["guidance_block  ← L3: top recurring failure patterns across PAST runs<br/>('therapist tone drifts into neuroscience'; 'Career on Ch.12 stretches')"]:::planned
+    p6["exemplar_block  ← L4: 3 top-decile hooks/daily-life from OTHER verses, same angle<br/>'match the energy, never reuse wording or claims'"]:::planned
+    p7["glossary_block  — unchanged, immutable"]:::prompt
+  end
+
+  subgraph REV["review_variants PAIRWISE_TEMPLATE  — rank only, never fidelity"]
+    r1["persona text  — unchanged"]:::prompt
+    r2["few-shot: 3-5 real winner/loser pairs from closed pairs table<br/>(retrieved by similar verse/angle)"]:::planned
+    r3["weights cold_viewer / home_viewer ∈ [0.3, 0.7]<br/>moved by L2 concordance (code, not prompt)"]:::planned
+  end
+
+  subgraph GATE["screen / judge / red team / certificate  — IMMUTABLE"]
+    g1["same prompts, same thresholds, same hashes.<br/>Only the GOLDEN SET grows (L3 candidates, dual-model agreement)<br/>→ qualify_reviewers.py gets stricter, prompts do not change"]:::never
+  end
+
+  PB -.-> s1
+  s2 --> p2
+  s2 --> p3
+  PB -.-> p5
+  PB -.-> p6
+  PB -.-> r2
+  PB -.-> r3
+  GEN --> GATE
+  GATE --> REV
+
+  X["What the LLM never sees: view counts, share rates, reward values, persona weights,<br/>gate thresholds. It sees CHOICES (tone, hook form), EXAMPLES (winners), and<br/>WARNINGS (recurring failures). Numbers stay in code."]:::never

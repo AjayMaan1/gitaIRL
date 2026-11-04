@@ -55,18 +55,14 @@ def load_api_key():
 
 
 def build_narration_text(props: dict) -> str:
-    """Build narration text from verse JSON."""
-    parts = []
-    hook = props.get("hookQuestion") or props.get("openingLine") or ""
-    if hook:
-        parts.append(hook)
-    body = props.get("overallSummary") or props.get("verseMeaning") or ""
-    if body:
-        parts.append(body)
-    closing = props.get("applyToday") or props.get("closingThought") or ""
-    if closing:
-        parts.append(closing)
-    return "\n\n".join(parts)
+    """Build narration text from verse JSON (credited literal translation included, no persona)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from narration import build_narration_script, validate_narration_script
+    script = build_narration_script(props)
+    problems = validate_narration_script(script["parts"])
+    if problems:
+        raise SystemExit("[ERROR] narration script rejected: " + "; ".join(problems))
+    return script["text"]
 
 
 def generate_tts(text: str, voice: str, output_path: Path, api_key: str) -> bool:
@@ -208,6 +204,13 @@ def main():
             sys.exit(1)
         with open(props_path) as f:
             props = json.load(f)
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from fidelity import verify_certificate, enforcing
+        cert_ok, cert_msg = verify_certificate(props_path.parent)
+        print(f"[CERT {'OK' if cert_ok else 'FAIL'}] {cert_msg}")
+        if not cert_ok and enforcing() and not args.dry_run:
+            print("[ERROR] Narration refused: angle is not certified by qa_content.py", file=sys.stderr)
+            sys.exit(1)
         narration = build_narration_text(props)
         output_dir = props_path.parent
 

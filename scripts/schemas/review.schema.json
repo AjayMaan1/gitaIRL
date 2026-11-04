@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ExpertPanelReview",
+  "type": "object",
+  "required": ["reviewer", "ratings", "overall_rating", "reasoning", "flags", "suggestions"],
+  "additionalProperties": true,
+  "properties": {
+    "reviewer": {"type": "string", "minLength": 1},
+    "ratings": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "integer", "minimum": 1, "maximum": 10}
+    },
+    "overall_rating": {"type": "number", "minimum": 1, "maximum": 10},
+    "reasoning": {"type": "string"},
+    "flags": {"type": "array", "items": {"type": "string"}},
+    "suggestions": {"type": "array", "items": {"type": "string"}}
+  }
+}

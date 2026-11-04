@@ -1,0 +1,23 @@
+{
+ "_id": "BG6.33",
+ "chapter": 6,
+ "verse": 33,
+ "speaker": "अर्जुन",
+ "slok": "अर्जुन उवाच\n\nयोऽयं योगस्त्वया प्रोक्तः साम्येन मधुसूदन।\n\nएतस्याहं न पश्यामि चञ्चलत्वात्स्थितिं स्थिराम्।।6.33।।",
+ "transliteration": "yo'yaṁ yogastvayā proktaḥ sāmyena madhusūdana, etasyāhaṁ na paśyāmi cañcalatvātsthitiṁ sthirām",
+ "_fixture": "Offline test fixture.",
+ "siva": {
+  "author": "Swami Sivananda",
+  "et": "6.33 Arjuna said: This Yoga of equanimity taught by Thee, O Krishna, I do not see its steady continuance, because of the restlessness of the mind.",
+  "ec": "6.33 Arjuna raises the practical difficulty."
+ },
+ "gambir": {
+  "author": "Swami Gambirananda",
+  "et": "6.33 Arjuna said: O Madhusudana, this Yoga that has been spoken of by You as sameness, I do not see its steady continuance, owing to the restlessness of the mind."
+ },
+ "sankar": {
+  "author": "Sri Shankaracharya",
+  "et": "6.33 Arjuna, wishing to know the means of steadying the mind, says: this yoga of sameness which You have taught, I do not see it lasting, because the mind is restless.",
+  "sc": "योऽयं योगः इति अर्जुनः पृच्छति।"
+ }
+}

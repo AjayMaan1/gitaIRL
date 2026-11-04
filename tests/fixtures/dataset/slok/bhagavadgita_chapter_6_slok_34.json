@@ -1,0 +1,33 @@
+{
+ "_id": "BG6.34",
+ "chapter": 6,
+ "verse": 34,
+ "slok": "चञ्चलं हि मनः कृष्ण प्रमाथि बलवद्दृढम्।\n\nतस्याहं निग्रहं मन्ये वायोरिव सुदुष्करम्।।6.34।।",
+ "speaker": "अर्जुन",
+ "transliteration": "cañcalaṁ hi manaḥ kṛṣṇa pramāthi balavaddṛḍham, tasyāhaṁ nigrahaṁ manye vāyoriva suduṣkaram",
+ "_fixture": "Offline test fixture in vedicscriptures format. Sanskrit is the verse text; English fields are fixture renderings for tests, not the original translators' words.",
+ "siva": {
+  "author": "Swami Sivananda",
+  "et": "6.34 The mind verily is restless, turbulent, strong and unyielding, O Krishna; I deem it as difficult to control as the wind.",
+  "ec": "6.34 Arjuna voices the universal difficulty of controlling the mind. This is a question, and the answer follows in the next verse."
+ },
+ "gambir": {
+  "author": "Swami Gambirananda",
+  "et": "6.34 For, O Krsna, the mind is unsteady, turbulent, strong and obstinate. I consider its control to be as greatly difficult as of the wind."
+ },
+ "prabhu": {
+  "author": "A.C. Bhaktivedanta Swami Prabhupada",
+  "et": "The mind is restless, turbulent, obstinate and very strong, O Krishna, and to subdue it, I think, is more difficult than controlling the wind.",
+  "ec": "Arjuna is expressing the difficulty that every practitioner faces."
+ },
+ "sankar": {
+  "author": "Sri Shankaracharya",
+  "et": "6.34 Arjuna says: the mind is restless, it agitates the body and the senses, it is strong and hard to pierce. I consider its control as difficult as holding the wind.",
+  "sc": "चञ्चलं हि मनः इति अर्जुनस्य प्रश्नः।"
+ },
+ "raman": {
+  "author": "Sri Ramanuja",
+  "et": "6.34 Arjuna declares the mind to be fickle and powerful, and asks how it can be brought to the state of equanimity just described.",
+  "sc": "चञ्चलं मनः इति।"
+ }
+}

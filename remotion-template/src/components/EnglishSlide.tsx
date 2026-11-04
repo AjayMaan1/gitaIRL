@@ -1,7 +1,7 @@
 import React from "react";
 import { interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { VIDEO_CONFIG } from "../config";
-import { ThemeColors } from "../types";
+import { ThemeColors, LiteralTranslation } from "../types";
 import { breathingGlow } from "../utils";
 import { KaraokeCaption } from "./KaraokeCaption";
 
@@ -17,8 +17,16 @@ interface EnglishSlideProps {
   chapter: number;
   verse: number;
   chapterMeaning: string;
+  /** Chapter name (e.g. "Sankhya Yoga") — preferred label; yogaPath kept as fallback */
+  chapterNameEnglish?: string;
   yogaPath?: string;
   sanskritLines: string[];
+  /** Credited verbatim translation. Rendered BETWEEN the Devanagari and the summary. */
+  literalTranslation?: LiteralTranslation;
+  /** "2.47" or "2.62–63" for multi-verse units */
+  unitLabel?: string;
+  speaker?: string;
+  speakerRole?: string;
   overallSummary: string;
   theme: ThemeColors;
   fps: number;
@@ -28,8 +36,13 @@ export const EnglishSlide: React.FC<EnglishSlideProps> = ({
   chapter,
   verse,
   chapterMeaning,
+  chapterNameEnglish,
   yogaPath,
   sanskritLines,
+  literalTranslation,
+  unitLabel,
+  speaker,
+  speakerRole,
   overallSummary,
   theme,
   fps,
@@ -48,8 +61,23 @@ export const EnglishSlide: React.FC<EnglishSlideProps> = ({
   const refOpacity = interpolate(frame, [6, 15], [0, 1], CLAMP);
   const sanskritOpacity = interpolate(frame, [12, 22], [0, 0.85], CLAMP);
   const yogaOpacity = interpolate(frame, [20, 30], [0, 0.7], CLAMP);
+  const literalOpacity = interpolate(frame, [18, 30], [0, 1], CLAMP);
 
   const visibleSanskrit = sanskritLines.slice(0, cfg.sanskritMaxLines);
+  const isUnit = !!unitLabel && unitLabel.includes("–");
+  const refLabel = isUnit
+    ? `Chapter ${chapter}  ·  Verses ${unitLabel!.split(".")[1]}`
+    : `Chapter ${chapter}  ·  Verse ${verse}`;
+  const hasLiteral = !!(literalTranslation && literalTranslation.text);
+  // The credited translation must fit the slide: > 45 words -> first sentence + ellipsis (full text in caption)
+  const literalText = (() => {
+    const t = literalTranslation?.text ?? "";
+    if (t.split(/\s+/).filter(Boolean).length <= 45) return t;
+    const first = t.split(/(?<=[.!?])\s+/)[0] ?? t;
+    return first.endsWith(".") || first.endsWith("!") || first.endsWith("?") ? `${first} …` : `${first}…`;
+  })();
+  const speakerNote =
+    speakerRole && speakerRole !== "teacher" && speaker ? `${speaker} speaking · ` : "";
 
   return (
     <>
@@ -96,7 +124,7 @@ export const EnglishSlide: React.FC<EnglishSlideProps> = ({
             marginTop: cfg.refMarginTop,
           }}
         >
-          Chapter {chapter}  ·  Verse {verse}
+          {refLabel}
         </div>
 
         {/* 3. Separator line — grows from center, breathing glow */}
@@ -142,8 +170,49 @@ export const EnglishSlide: React.FC<EnglishSlideProps> = ({
           ))}
         </div>
 
-        {/* 5. Yoga type */}
-        {(yogaPath || chapterMeaning) && (
+        {/* 4b. Literal translation — credited, verbatim (translation ≠ interpretation) */}
+        {hasLiteral && (
+          <div
+            style={{
+              marginTop: cfg.literalMarginTop,
+              paddingLeft: cfg.literalMarginHorizontal,
+              paddingRight: cfg.literalMarginHorizontal,
+              opacity: literalOpacity,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 6,
+            }}
+          >
+            <div
+              style={{
+                fontFamily: VIDEO_CONFIG.FONTS.heading,
+                fontSize: cfg.literalFontSize,
+                lineHeight: cfg.literalLineHeight,
+                fontWeight: 400,
+                color: cfg.literalColor,
+                textAlign: "center",
+                textShadow: "0 2px 10px rgba(0, 0, 0, 0.6)",
+              }}
+            >
+              “{literalText}”
+            </div>
+            <div
+              style={{
+                fontFamily: VIDEO_CONFIG.FONTS.heading,
+                fontSize: cfg.literalCreditFontSize,
+                fontStyle: "italic",
+                color: cfg.literalCreditColor,
+                textAlign: "center",
+              }}
+            >
+              {speakerNote}translation: {literalTranslation!.author}
+            </div>
+          </div>
+        )}
+
+        {/* 5. Chapter name (correct label; yogaPath/chapterMeaning as fallbacks) */}
+        {(chapterNameEnglish || yogaPath || chapterMeaning) && (
           <div
             style={{
               fontFamily: VIDEO_CONFIG.FONTS.heading,
@@ -156,13 +225,14 @@ export const EnglishSlide: React.FC<EnglishSlideProps> = ({
               textShadow: "0 1px 6px rgba(0, 0, 0, 0.4)",
             }}
           >
-            {yogaPath || chapterMeaning}
+            {chapterNameEnglish || yogaPath || chapterMeaning}
           </div>
         )}
       </div>
 
-      {/* 6. English translation — glassmorphism pill */}
+      {/* 6. Summary — the angle's paraphrase, explicitly labelled so it is never mistaken for the translation */}
       <KaraokeCaption
+        label={hasLiteral ? cfg.summaryLabel : undefined}
         text={overallSummary || ""}
         startFrame={0}
         fontSize={cfg.captionFontSize}

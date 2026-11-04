@@ -28,7 +28,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-OUTPUT_DIR = PROJECT_ROOT / "output"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from output_paths import OUTPUT_DIR  # noqa: E402
 SCRIPTS_DATA = PROJECT_ROOT / "scripts" / "data"
 PERF_LOG = SCRIPTS_DATA / "performance-log.json"
 
@@ -84,6 +85,8 @@ def load_recent_posts(days: int) -> List[Dict]:
 
     # New layout: scan output/{ch}/{vs}/{angle}/gita_verse.json
     # Walk chapter/verse directories
+    if not OUTPUT_DIR.exists():
+        return []
     for ch_dir in sorted(OUTPUT_DIR.iterdir()):
         if not ch_dir.is_dir() or not ch_dir.name.isdigit():
             continue

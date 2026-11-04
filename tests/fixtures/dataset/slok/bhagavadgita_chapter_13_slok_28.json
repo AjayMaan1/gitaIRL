@@ -1,0 +1,23 @@
+{
+ "_id": "BG13.28",
+ "chapter": 13,
+ "verse": 28,
+ "speaker": "श्रीभगवान्",
+ "slok": "समं सर्वेषु भूतेषु तिष्ठन्तं परमेश्वरम्।\n\nविनश्यत्स्वविनश्यन्तं यः पश्यति स पश्यति।।13.28।।",
+ "transliteration": "samaṁ sarveṣu bhūteṣu tiṣṭhantaṁ parameśvaram, vinaśyatsvavinaśyantaṁ yaḥ paśyati sa paśyati",
+ "_fixture": "Offline test fixture.",
+ "siva": {
+  "author": "Swami Sivananda",
+  "et": "13.27 He sees, who sees the Supreme Lord, existing equally in all beings, the unperishing within the perishing.",
+  "ec": "13.27 Fixture commentary."
+ },
+ "gambir": {
+  "author": "Swami Gambirananda",
+  "et": "13.28 He sees who sees the supreme Lord as existing equally in all beings, and as the Imperishable among the perishable."
+ },
+ "sankar": {
+  "author": "Sri Shankaracharya",
+  "et": "13.28 He who sees the supreme Lord, the same in all beings, not perishing when they perish, he alone truly sees.",
+  "sc": "समं सर्वेषु भूतेषु।"
+ }
+}

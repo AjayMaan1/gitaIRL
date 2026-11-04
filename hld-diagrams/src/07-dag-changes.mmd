@@ -1,0 +1,18 @@
+flowchart TB
+  classDef exist fill:#e6f4ea,stroke:#2f855a,color:#111
+  classDef mod fill:#fff8e1,stroke:#b7791f,color:#111,stroke-width:2px
+  classDef new fill:#e8f1fb,stroke:#2b6cb0,color:#111,stroke-width:2px
+  classDef adv stroke-dasharray: 5 5
+
+  PB[("playbook<br/>current.json")]:::mod
+  fetch[fetch]:::exist --> lock[lock]:::exist --> strategy["strategy (MOD)<br/>per-variant arms from L1<br/>records propensities"]:::mod --> generate["generate (MOD)<br/>+ writer guidance<br/>+ exemplars (L4)"]:::mod --> screen[screen]:::exist --> review["review (MOD)<br/>pairwise personas<br/>+ few-shot pairs, weights from playbook"]:::mod --> select["select (MOD)<br/>track prefs only if human chose"]:::mod --> qa[qa_content]:::exist
+  fetch --> preflight[preflight]:::exist
+  qa --> ip["image_prompts (MOD)<br/>style/tradition from playbook arm,<br/>written to prompt file + angle JSON"]:::mod --> ve[visual_editor]:::exist --> assets["assets<br/>(+ optional audio bed arm)"]:::mod
+  qa --> cap["captions (MOD)<br/>CTA intent / hashtag set from arm"]:::mod --> assets
+  assets --> qr[qa_render]:::exist --> commit[commit]:::exist --> publish["publish (NEW, GATE)<br/>certificate → upload → manifest → schedule slots"]:::new --> cq["collect_qa (NEW, ADVISORY)<br/>flatten run artifacts → warehouse"]:::new
+  PB -.->|"hash in fingerprint"| strategy
+  PB -.-> generate
+  PB -.-> review
+  PB -.-> ip
+  PB -.-> cap
+  GUARD{{"publishing breaker:<br/>mode≠enforce | unqualified gate |<br/>cert mismatch | kill switch → HOLD"}}:::adv -.-> publish

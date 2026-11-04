@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QACertificate",
+  "type": "object",
+  "required": ["verseRef", "angle", "sourceHash", "lockHash", "renderedFieldsHash", "fields", "checks", "certifiedAt", "certifiedBy"],
+  "properties": {
+    "verseRef": {"type": "string"},
+    "angle": {"type": "string"},
+    "sourceHash": {"type": "string"},
+    "lockHash": {"type": "string"},
+    "renderedFieldsHash": {"type": "string", "minLength": 64, "maxLength": 64},
+    "fields": {"type": "array", "items": {"type": "string"}},
+    "checks": {"type": "object", "additionalProperties": {"enum": ["pass", "fail", "skip", "shadow"]}},
+    "certifiedAt": {"type": "string"},
+    "certifiedBy": {"type": "string"}
+  }
+}

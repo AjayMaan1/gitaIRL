@@ -20,8 +20,10 @@ Usage:
     python scripts/generate_daily_images.py --dry-run        # show what would be generated
     python scripts/generate_daily_images.py --force          # regenerate even if exists
     python scripts/generate_daily_images.py --skip-library   # don't save to library
-    python scripts/generate_daily_images.py --workers 3      # use 3 parallel tabs (default: 2)
-    python scripts/generate_daily_images.py --sequential     # single tab, safer for rate limits
+    python scripts/generate_daily_images.py --sequential     # single tab (default; parallel tabs are NOT supported:
+                                                             #   Gemini web rate-limits them and Playwright's sync API
+                                                             #   is not thread-safe)
+    python scripts/generate_daily_images.py --workers 2      # experimental, unsupported
     python scripts/generate_daily_images.py --full-quality   # 4 retry attempts per image (slower)
 
 Requires:
@@ -31,6 +33,7 @@ Requires:
 
 import argparse
 import json
+import os
 import shutil
 import sys
 import time
@@ -47,10 +50,16 @@ QUARANTINE_DIR = LIBRARY_DIR / "_quarantine" / "watermarked"
 REFERENCE_MAP_PATH = PROJECT_ROOT / "scripts" / "reference_image_map.json"
 LATEST_JSON = OUTPUT_DIR / "latest_gita_verse.json"
 
-DELAY_BETWEEN_IMAGES = 4  # seconds between API calls
+DELAY_BETWEEN_IMAGES = 4  # seconds between Gemini-web generations (rate-limit courtesy; keep)
+POLL_INTERVAL = 2         # seconds between checks for the generated <img> (was 5: ~3 s saved per image)
+# Slides served from the curated library first (PERF I1e): the scriptural/speaker slide is where iconography
+# errors are most costly and where the library is strongest. Empty string disables.
+LIBRARY_FIRST_SLIDES = tuple(x.strip() for x in os.environ.get("GITA_LIBRARY_FIRST_SLIDES", "stanza,speaker").split(",") if x.strip())
+# Every first prompt already asks for a clean image (PERF I5) so fewer generations need a watermark retry.
+CLEAN_SUFFIX = "\n\nNo text, no captions, no logos, no watermarks or stamps of any kind in the image."
 MAX_RETRIES = 3           # retries per API call (with exponential backoff)
 MAX_WATERMARK_ATTEMPTS = 2  # total generate attempts before falling back to library (OPTIMIZED: 2 for speed, use --full-quality for 4)
-DEFAULT_PARALLEL_WORKERS = 2  # number of parallel browser tabs (2-3 recommended to avoid rate limits)
+DEFAULT_PARALLEL_WORKERS = 1  # single tab. Parallel tabs are unsupported (rate limits + sync-API thread affinity).
 
 # Module-level cache for reference image map (avoid reloading JSON multiple times)
 _reference_map_cache = None
@@ -68,6 +77,79 @@ SLIDE_TO_FOLDER = {
 
 
 IMAGE_WAIT_TIMEOUT = 180  # seconds — max wait for Gemini to generate an image
+
+
+# ── Prompt-hash index: identical prompts across angles (e.g. the stanza slide) are generated once ──────
+# Filenames are per-angle now ({angle}-hook-2-47.png); without this index the fix would multiply Gemini
+# time by the number of angles even when the prompt text is byte-identical.
+
+def _prompt_key(prompt_text: str) -> str:
+    import hashlib
+    return hashlib.sha256(prompt_text.strip().encode("utf-8")).hexdigest()[:20]
+
+
+def _index_path(images_dir: Path) -> Path:
+    return images_dir / ".prompt-index.json"
+
+
+def _index_load(images_dir: Path) -> dict:
+    try:
+        with open(_index_path(images_dir)) as f:
+            return json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _index_record(images_dir: Path, prompt_text: str, filename: str) -> None:
+    idx = _index_load(images_dir)
+    idx[_prompt_key(prompt_text)] = filename
+    tmp = _index_path(images_dir).with_suffix(".tmp")
+    tmp.write_text(json.dumps(idx, indent=2))
+    tmp.replace(_index_path(images_dir))
+
+
+_api_providers_cache = None
+
+
+def _api_providers():
+    global _api_providers_cache
+    if _api_providers_cache is None:
+        try:
+            from image_providers import providers_from_env
+            _api_providers_cache = providers_from_env()
+        except Exception as e:  # noqa: BLE001
+            print(f"  [providers] unavailable: {e}")
+            _api_providers_cache = []
+    return _api_providers_cache
+
+
+_browser_session = None
+
+
+def _browser_used() -> bool:
+    return bool(_browser_session and _browser_session.get("page") is not None)
+
+
+def _timing_record(images_dir: Path, filename: str, provider: str, seconds: float, result: str) -> None:
+    """Append one per-image timing row to images/.timings.jsonl (read by flow/report.py)."""
+    try:
+        with open(images_dir / ".timings.jsonl", "a") as f:
+            f.write(json.dumps({"file": filename, "provider": provider, "seconds": round(seconds, 1), "result": result,
+                                "at": time.strftime("%Y-%m-%dT%H:%M:%S")}) + "\n")
+    except OSError:
+        pass
+
+
+def reuse_from_index(images_dir: Path, prompt: dict, output_path: Path) -> bool:
+    """Copy an already-generated image with the identical prompt to output_path. True if reused."""
+    src_name = _index_load(images_dir).get(_prompt_key(prompt["prompt"]))
+    if not src_name:
+        return False
+    src = images_dir / src_name
+    if not src.exists() or src == output_path:
+        return False
+    shutil.copy2(src, output_path)
+    return True
 
 
 def check_watermark(image_path: Path) -> bool:
@@ -330,8 +412,9 @@ def generate_image_once(page, prompt_text: str, output_path: Path, reference_ima
         img_el = None
         img_src = None
 
+        last_log = 0
         while time.time() - poll_start < IMAGE_WAIT_TIMEOUT:
-            time.sleep(5)
+            time.sleep(POLL_INTERVAL)
             elapsed = int(time.time() - poll_start)
 
             img_el, img_src = find_generated_image(page)
@@ -345,11 +428,12 @@ def generate_image_once(page, prompt_text: str, output_path: Path, reference_ima
 
             streaming = is_response_streaming(page)
             if streaming:
-                if elapsed % 15 == 0:
+                if elapsed - last_log >= 15:
+                    last_log = elapsed
                     print(f"      [LOG] Still generating... ({elapsed}s)")
             else:
                 if elapsed > 30:
-                    time.sleep(3)
+                    time.sleep(1)
                     img_el, img_src = find_generated_image(page)
                     if img_el and img_src:
                         print(f"      [LOG] Found generated image ({elapsed}s)")
@@ -487,6 +571,8 @@ def find_reference_image(slide_type: str, verse_data: dict):
                 if trigger_lower in keywords or any(trigger_lower in kw for kw in keywords):
                     # Found a match — return first existing file
                     for f in files:
+                        if _icon_forbidden(f, chapter):
+                            continue   # post-Gita events / out-of-chapter Vishvarupa never illustrate a Gita verse
                         full_path = LIBRARY_DIR / f.replace("library/", "")
                         if full_path.exists():
                             return full_path
@@ -499,12 +585,22 @@ def find_reference_image(slide_type: str, verse_data: dict):
     folder = determine_library_folder(slide_type, verse_data)
     folder_path = LIBRARY_DIR / folder
     if folder_path.exists():
-        images = list(folder_path.glob("*.png")) + list(folder_path.glob("*.jpg"))
+        images = list(folder_path.glob("*.png")) + list(folder_path.glob("*.jpg")) + list(folder_path.glob("*.jpeg"))
+        images = [i for i in images if not _icon_forbidden(f"library/{folder}/{i.name}", chapter)]
         if images:
             import random
             return random.choice(images[:5])  # Pick from first 5 to avoid always same ref
 
     return None
+
+
+def _icon_forbidden(path, chapter) -> bool:
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from iconography import is_forbidden_library_path
+        return is_forbidden_library_path(str(path), int(chapter or 0))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def find_library_fallback(slide_type: str, verse_data: dict):
@@ -604,6 +700,21 @@ def find_library_fallback(slide_type: str, verse_data: dict):
 def generate_clean_image(page, prompt: dict, output_path: Path,
                          verse_data: dict, skip_library: bool,
                          use_reference: bool = True) -> str:
+    """Timing wrapper: records provider + seconds per image, then delegates."""
+    t0 = time.time()
+    _provider_used["name"] = "browser"
+    result = _generate_clean_image_inner(page, prompt, output_path, verse_data, skip_library, use_reference)
+    _timing_record(output_path.parent, prompt.get("filename", output_path.name), _provider_used["name"],
+                   time.time() - t0, result)
+    return result
+
+
+_provider_used = {"name": "browser"}
+
+
+def _generate_clean_image_inner(page, prompt: dict, output_path: Path,
+                                verse_data: dict, skip_library: bool,
+                                use_reference: bool = True) -> str:
     """
     Generate a clean image with full watermark retry logic.
 
@@ -625,6 +736,51 @@ def generate_clean_image(page, prompt: dict, output_path: Path,
     prompt_text = prompt["prompt"]
     slide_type = prompt["slide"]
 
+    # --- Library first for the scriptural/speaker slide (PERF I1e) ---
+    if any(slide_type.startswith(x) for x in LIBRARY_FIRST_SLIDES):
+        lib = find_library_fallback(slide_type, verse_data)
+        if lib:
+            shutil.copy2(lib, output_path)
+            rel = lib.relative_to(PROJECT_ROOT) if str(lib).startswith(str(PROJECT_ROOT)) else lib
+            print(f"    [LIBRARY-FIRST] {slide_type}: using curated {rel}")
+            _provider_used["name"] = "library"
+            return "library_first"
+
+    # --- Direct API providers before the browser (image_providers.py; each has a daily cap).
+    #     Routed per slide: iconography-bearing slides → Gemini, modern scenes → Cloudflare (9:16 native). ---
+    try:
+        from image_providers import route as _route
+        ordered = _route(slide_type, prompt_text, _api_providers())
+    except Exception:  # noqa: BLE001
+        ordered = _api_providers()
+    for prov in ordered:
+        if not prov.available():
+            continue
+        print(f"    [API:{prov.name}] Generating ({prov.remaining()} left today)...")
+        if prov.generate(prompt_text, output_path):
+            _provider_used["name"] = prov.name
+            if not check_watermark(output_path):
+                _index_record(output_path.parent, prompt_text, output_path.name)
+                if not skip_library:
+                    lib_path = save_to_library(output_path, slide_type, verse_data)
+                    if lib_path:
+                        print(f"      Saved to library: {lib_path.relative_to(PROJECT_ROOT)}")
+                return "clean"
+            print(f"      [API:{prov.name}] watermark detected; trying removal once")
+            if try_remove_watermark(output_path) and not check_watermark(output_path):
+                _index_record(output_path.parent, prompt_text, output_path.name)
+                return "clean"
+
+    # --- Gemini web (Playwright, single tab). The browser is launched lazily on first use. ---
+    page = page() if callable(page) else page
+    if page is None:
+        print("    [SKIP] no browser session available and no API provider succeeded")
+        fallback = find_library_fallback(slide_type, verse_data)
+        if fallback:
+            shutil.copy2(fallback, output_path)
+            return "library_fallback"
+        return "failed"
+
     # Find reference image if requested
     reference_image = None
     if use_reference:
@@ -635,7 +791,7 @@ def generate_clean_image(page, prompt: dict, output_path: Path,
     for attempt in range(1, MAX_WATERMARK_ATTEMPTS + 1):
         # --- Generate ---
         # On retry attempts, tweak the prompt to get a different result
-        current_prompt = prompt_text
+        current_prompt = prompt_text + CLEAN_SUFFIX
         if attempt > 1:
             current_prompt = (
                 prompt_text + f"\n\nIMPORTANT: Generate a completely clean image with "
@@ -659,6 +815,7 @@ def generate_clean_image(page, prompt: dict, output_path: Path,
 
         if not has_watermark:
             print(f"      Clean — no watermark")
+            _index_record(output_path.parent, prompt_text, output_path.name)
 
             # Save to library
             if not skip_library:
@@ -679,6 +836,7 @@ def generate_clean_image(page, prompt: dict, output_path: Path,
                 still_watermarked = check_watermark(output_path)
                 if not still_watermarked:
                     print(f"      Pass {removal_pass} successful — image is clean")
+                    _index_record(output_path.parent, prompt_text, output_path.name)
 
                     if not skip_library:
                         lib_path = save_to_library(output_path, slide_type, verse_data)
@@ -747,7 +905,7 @@ def generate_images_worker(worker_id: int, page, tasks: list, verse_data: dict,
 
         if result == "clean":
             clean_count += 1
-        elif result == "library_fallback":
+        elif result in ("library_fallback", "library_first"):
             fallback_count += 1
         else:
             failed_count += 1
@@ -782,7 +940,12 @@ def main():
                         help=f"Number of parallel browser tabs for generation (default: {DEFAULT_PARALLEL_WORKERS})")
     parser.add_argument("--sequential", action="store_true",
                         help="Use sequential generation (single tab, slower but safer for rate limits)")
+    parser.add_argument("--only", type=str, default=None,
+                        help="Comma-separated filenames to (re)generate (used by the image QA repair); implies --force for them")
     args = parser.parse_args()
+    only_files = {x.strip() for x in args.only.split(",") if x.strip()} if args.only else None
+    if os.environ.get("GITA_SKIP_LIBRARY") == "1":
+        args.skip_library = True
 
     # Update MAX_WATERMARK_ATTEMPTS based on flags
     global MAX_WATERMARK_ATTEMPTS
@@ -899,14 +1062,36 @@ def main():
                     print(f"    {p['position']}. {p['role']:40s} -> {p['filename']}  (library: {folder}/)")
         return
 
-    # --- Real run: launch browser and generate ---
-    from playwright.sync_api import sync_playwright
-    from generate_images_gemini_web import create_gemini_session
+    # --- Real run. The browser is launched lazily: if direct providers (image_providers.py) or the library
+    #     cover every image, Playwright is never started. ---
+    try:
+        from image_providers import status_line
+        print(f"\n[PROVIDERS] {status_line()}")
+    except Exception:  # noqa: BLE001
+        pass
 
-    print("\n[BROWSER] Launching Gemini web session...")
+    _session = {"pw": None, "browser": None, "page": None, "failed": False}
 
-    with sync_playwright() as pw:
-        browser, page = create_gemini_session(pw)
+    def get_page():
+        if _session["page"] is not None or _session["failed"]:
+            return _session["page"]
+        try:
+            from playwright.sync_api import sync_playwright
+            from generate_images_gemini_web import create_gemini_session
+            print("\n[BROWSER] Launching Gemini web session...")
+            _session["pw"] = sync_playwright().start()
+            _session["browser"], _session["page"] = create_gemini_session(_session["pw"])
+        except Exception as e:  # noqa: BLE001
+            print(f"[BROWSER] Could not start Gemini web session: {e}")
+            _session["failed"] = True
+        return _session["page"]
+
+    global _browser_session
+    _browser_session = _session
+
+    if True:
+        page = get_page            # callable; generate_clean_image resolves it on first need
+        browser = None
 
         try:
             # Process each version/angle
@@ -940,6 +1125,14 @@ def main():
 
                 with open(prompts_path) as f:
                     prompts = json.load(f)
+                qa_feedback = {}
+                if only_files is not None and version_id:
+                    qa_path = today_dir / version_id / "image-qa.json"
+                    if qa_path.exists():
+                        try:
+                            qa_feedback = json.loads(qa_path.read_text()).get("feedback", {})
+                        except (OSError, json.JSONDecodeError):
+                            qa_feedback = {}
 
                 print(f"  Prompts file: {prompts_path}")
                 print(f"  Slide count: {len(prompts)}")
@@ -949,9 +1142,23 @@ def main():
                 skipped = 0
                 for p in prompts:
                     output_path = images_dir / p["filename"]
+                    if only_files is not None:
+                        if p["filename"] in only_files:
+                            # forced regeneration of a QA-failed image, with the reviewer's note in the prompt
+                            p = dict(p)
+                            note = qa_feedback.get(p["filename"])
+                            if note:
+                                p["prompt"] = p["prompt"] + f"\n\nAVOID (previous attempt was rejected): {note}"
+                            pending.append((p, output_path))
+                        else:
+                            skipped += 1
+                        continue
                     if output_path.exists() and not args.force:
                         skipped += 1
                         print(f"  [SKIP] {p['filename']} (exists)")
+                    elif not args.force and reuse_from_index(images_dir, p, output_path):
+                        skipped += 1
+                        print(f"  [REUSE] {p['filename']} (identical prompt already generated)")
                     else:
                         pending.append((p, output_path))
 
@@ -984,13 +1191,13 @@ def main():
 
                         if result == "clean":
                             clean_count += 1
-                        elif result == "library_fallback":
+                        elif result in ("library_fallback", "library_first"):
                             fallback_count += 1
                         else:
                             failed_count += 1
 
-                        # Rate limit delay between images
-                        if i < len(pending) - 1 and result == "clean":
+                        # Rate limit delay between browser generations only
+                        if i < len(pending) - 1 and result == "clean" and _browser_used():
                             time.sleep(DELAY_BETWEEN_IMAGES)
 
                 else:
@@ -998,7 +1205,9 @@ def main():
                     print(f"\n[PARALLEL MODE] Generating {len(pending)} images with {num_workers} tabs...")
                     print(f"  Expected speedup: ~{num_workers}x (rate limits permitting)")
 
-                    # Create additional pages (tabs) from the browser context
+                    # Create additional pages (tabs) from the browser context (unsupported mode, kept as is)
+                    page = get_page()
+                    browser = _session["browser"]
                     worker_pages = [page]  # Reuse the main page as worker 0
                     for i in range(1, num_workers):
                         new_page = browser.new_page()
@@ -1063,7 +1272,16 @@ def main():
                 total_failed += failed_count
 
         finally:
-            browser.close()
+            if _session["browser"] is not None:
+                try:
+                    _session["browser"].close()
+                except Exception:  # noqa: BLE001
+                    pass
+            if _session["pw"] is not None:
+                try:
+                    _session["pw"].stop()
+                except Exception:  # noqa: BLE001
+                    pass
 
     # Copy all generated images to Remotion public dir for rendering
     remotion_gen = PROJECT_ROOT / "remotion-template" / "public" / "library" / "generated"

@@ -24,6 +24,8 @@ from output_paths import (
     ensure_angle_dir,
     text_variants_path,
 )
+from fidelity import is_selectable, is_vetoed, enforcing, compose_apply_today
+from verse_context import load_base, IdentityError, update_state
 
 GREEN = "\033[92m"
 RED = "\033[91m"
@@ -39,9 +41,18 @@ def fail(msg):
 
 
 def create_version_jsons(chapter, verse, selected_ids):
-    """Create angle subdirectories with gita_verse.json from selected variants."""
+    """Create angle subdirectories with gita_verse.json from selected variants.
+
+    The angle JSON = BASE verse JSON (scripture layer, lock, identity) + the variant's content.
+    Vetoed / un-reviewed variants are refused (fail closed).
+    """
     vdir = verse_dir(chapter, verse)
     variants_file = text_variants_path(chapter, verse)
+    try:
+        base = load_base(chapter, verse)
+    except IdentityError as e:
+        fail(str(e))
+        return False
 
     if not variants_file.exists():
         # Fallback: check legacy location
@@ -72,17 +83,48 @@ def create_version_jsons(chapter, verse, selected_ids):
             print(f"    Available: {', '.join(available)}", file=sys.stderr)
             return False
 
+        if not is_selectable(variant):
+            fid = variant.get("fidelity") or {}
+            reasons = fid.get("vetoReasons") or (["judge not qualified: only conservative angles selectable"] if fid.get("judgeQualified") is False else ["review not run"])
+            fail(f"Variant '{variant_id}' is BLOCKED by the fidelity gate ({', '.join(reasons)}). Refusing to create it.")
+            if enforcing():
+                return False
+            print("    [FIDELITY shadow] continuing despite block")
+        approved = (base.get("lockedMeaning") or {}).get("approved_areas") or []
+        if approved and variant.get("angle") not in approved and variant.get("angle") != "Short-Form":
+            fail(f"Variant '{variant_id}' angle '{variant.get('angle')}' is not in the lock's approved areas {approved}. Refusing.")
+            if enforcing():
+                return False
+
         angle_slug = normalize_angle(variant.get("angle", variant["id"]))
         adir = ensure_angle_dir(chapter, verse, angle_slug)
 
-        # Build full version JSON (merge verse metadata + variant content)
+        # Build full version JSON: base (scripture + lock + identity) + variant content
+        meta = {k: v for k, v in data.items() if k not in ("variants",)}
         version_json = {
-            **data,
+            **base,
+            **{k: v for k, v in meta.items() if k in ("theme", "generatedAt", "activeStrategy")},
             **variant,
+            "_id": base["_id"],
+            "chapter": base["chapter"],
+            "verse": base["verse"],
+            "verseRef": base.get("verseRef"),
+            "sourceHash": base.get("sourceHash"),
+            "literalTranslation": base.get("literalTranslation"),
             "angleSlug": angle_slug,
             "originalVariantId": variant["id"],
         }
+        version_json["applyToday"] = compose_apply_today(version_json)
         version_json.pop("variants", None)
+        # The stanza's "simplified English" IS the credited literal translation (never a paraphrase)
+        lit_text = (base.get("literalTranslation") or {}).get("text", "")
+        for st in version_json.get("stanzas") or []:
+            if not st.get("simplifiedEnglish"):
+                st["simplifiedEnglish"] = lit_text
+        # A fresh angle JSON is never certified until qa_content.py runs
+        stale_cert = adir / "qa-certificate.json"
+        if stale_cert.exists():
+            stale_cert.unlink()
 
         output_file = adir / "gita_verse.json"
         with open(output_file, "w") as f:
@@ -92,6 +134,7 @@ def create_version_jsons(chapter, verse, selected_ids):
         created += 1
 
     print(f"\n  Created {created} version JSON(s)")
+    update_state(chapter, verse, "select", "ok", selected=selected_ids)
     return True
 
 

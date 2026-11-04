@@ -20,6 +20,22 @@ export interface CommentaryHighlight {
   text: string;
 }
 
+/** Credited, verbatim translation shown under the Devanagari. Never LLM-edited. */
+export interface LiteralTranslation {
+  text: string;
+  author: string;
+  sourceKey?: string;
+  tradition?: string;
+}
+
+/** Identity + multi-verse unit ("2.62–63"). */
+export interface VerseRef {
+  id: string;
+  unit: string[];
+  unitLabel: string;
+  numberingScheme?: string;
+}
+
 export interface GitaVerseProps extends Record<string, unknown> {
   _id: string;
   chapter: number;
@@ -35,6 +51,11 @@ export interface GitaVerseProps extends Record<string, unknown> {
   sanskritLines: string[];
   transliteration: string;
   hindiMeaning: string;
+  literalTranslation?: LiteralTranslation;
+  verseRef?: VerseRef;
+  speakerRole?: "teacher" | "questioner" | "narrator";
+  verseMode?: string;
+  captionExpansion?: string;
   overallSummary: string;
   takeaway: string;
   stanzas: Stanza[];

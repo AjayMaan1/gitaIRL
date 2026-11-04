@@ -84,8 +84,24 @@ export const InstagramStory: React.FC<InstagramStoryProps> = (props) => {
             opacity: 0.8,
           }}
         >
-          Bhagavad Gita {props.chapter}.{props.verse} · {props.chapterMeaning}
+          Bhagavad Gita {props.verseRef?.unitLabel || `${props.chapter}.${props.verse}`} · {props.chapterNameEnglish || props.chapterMeaning}
         </div>
+        {props.literalTranslation?.text ? (
+          <div
+            style={{
+              fontFamily: VIDEO_CONFIG.FONTS.heading,
+              fontSize: 22,
+              fontStyle: "italic",
+              color: theme.textSecondary,
+              textAlign: "center",
+              marginTop: 14,
+              maxWidth: 880,
+              opacity: 0.85,
+            }}
+          >
+            “{props.literalTranslation.text}” — tr. {props.literalTranslation.author}
+          </div>
+        ) : null}
 
         {/* Call to action */}
         <div

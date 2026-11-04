@@ -1,0 +1,14 @@
+{
+  "_comment": "Verses that form one grammatical or argumentative unit. The pipeline treats each unit as a single publishing item: one lock, one set of variants, both shlokas on screen. Label is what appears on screen.",
+  "units": [
+    {"unit": ["BG2.42", "BG2.43", "BG2.44"], "label": "2.42–44", "reason": "one sentence across three verses (the flowery words of the Veda-bound)"},
+    {"unit": ["BG2.62", "BG2.63"], "label": "2.62–63", "reason": "single causal chain from contemplation to ruin"},
+    {"unit": ["BG3.36", "BG3.37"], "label": "3.36–37", "reason": "Arjuna's question and Krishna's answer (what impels sin)"},
+    {"unit": ["BG6.20", "BG6.21", "BG6.22", "BG6.23"], "label": "6.20–23", "reason": "one definition of yoga spanning four verses"},
+    {"unit": ["BG6.33", "BG6.34", "BG6.35"], "label": "6.33–35", "reason": "Arjuna's doubt about the restless mind and Krishna's answer (abhyasa, vairagya)"},
+    {"unit": ["BG8.1", "BG8.2", "BG8.3", "BG8.4"], "label": "8.1–4", "reason": "Arjuna's seven questions and Krishna's answers"},
+    {"unit": ["BG13.8", "BG13.9", "BG13.10", "BG13.11", "BG13.12"], "label": "13.8–12", "reason": "single list defining jnana"},
+    {"unit": ["BG16.1", "BG16.2", "BG16.3"], "label": "16.1–3", "reason": "single list of daivi sampad"},
+    {"unit": ["BG18.51", "BG18.52", "BG18.53"], "label": "18.51–53", "reason": "one sentence describing fitness for Brahman"}
+  ]
+}

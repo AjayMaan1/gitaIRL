@@ -1,0 +1,21 @@
+stateDiagram-v2
+  [*] --> Proposed: learner / analyst proposal (class 0 or 1)
+  Proposed --> Rejected: schema invalid | touches immutable keys
+  Proposed --> OfflineGated: schema ok
+  OfflineGated --> Rejected: golden set regresses | replay backtest < champion
+  OfflineGated --> Champion: class 0 (bounded parameter step)
+  OfflineGated --> Shadow: class 1
+  Shadow --> Rejected: screen pass ↓ | veto ↑ | cost ↑
+  Shadow --> Canary: fidelity & cost ≥ champion
+  Canary --> RolledBack: guardrail breach (auto)
+  Canary --> Champion: reward ≥ champion & guardrails hold (C posts)
+  Champion --> Archived: superseded by newer champion
+  Champion --> RolledBack: circuit breaker (auto) | owner kill switch
+  RolledBack --> Archived
+  Rejected --> [*]
+  Archived --> [*]
+  note right of Champion
+    playbook/current.json
+    hash joins the DAG fingerprint
+    every transition → audit log
+  end note

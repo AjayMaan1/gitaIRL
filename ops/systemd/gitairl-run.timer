@@ -1,0 +1,10 @@
+[Unit]
+Description=Timer: daily run
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=default.target

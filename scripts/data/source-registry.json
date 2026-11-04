@@ -1,0 +1,34 @@
+{
+  "_comment": "Registry of vedicscriptures/bhagavad-gita dataset keys. kind: verseTranslation | bhashya | commentary. Field codes: et=English translation, ec=English commentary, ht=Hindi translation, hc=Hindi commentary, sc=Sanskrit commentary. For bhashya entries the 'et' field is the English rendering of the acharya's commentary, NOT a verse translation.",
+  "siva":    {"author": "Swami Sivananda",                    "tradition": "Advaita / Integral Yoga",  "kind": "verseTranslation", "hasCommentary": true},
+  "purohit": {"author": "Shri Purohit Swami",                 "tradition": "Classical / literary",     "kind": "verseTranslation", "hasCommentary": false},
+  "san":     {"author": "Dr. S. Sankaranarayan",              "tradition": "Academic",                 "kind": "verseTranslation", "hasCommentary": false},
+  "adi":     {"author": "Swami Adidevananda",                 "tradition": "Vishishtadvaita",          "kind": "verseTranslation", "hasCommentary": false},
+  "gambir":  {"author": "Swami Gambirananda",                 "tradition": "Advaita",                  "kind": "verseTranslation", "hasCommentary": false},
+  "prabhu":  {"author": "A.C. Bhaktivedanta Swami Prabhupada","tradition": "Gaudiya Vaishnava",        "kind": "verseTranslation", "hasCommentary": true,
+              "sectarianTerms": ["Krishna consciousness", "Supreme Personality of Godhead", "devotional service"]},
+  "sankar":  {"author": "Sri Shankaracharya",                 "tradition": "Advaita",                  "kind": "bhashya"},
+  "raman":   {"author": "Sri Ramanuja",                       "tradition": "Vishishtadvaita",          "kind": "bhashya"},
+  "abhinav": {"author": "Sri Abhinavagupta",                  "tradition": "Kashmir Shaiva",           "kind": "bhashya"},
+  "madhav":  {"author": "Sri Madhavacharya",                  "tradition": "Dvaita",                   "kind": "bhashya"},
+  "anand":   {"author": "Sri Anandgiri",                      "tradition": "Advaita",                  "kind": "bhashya"},
+  "jaya":    {"author": "Sri Jayatirtha",                     "tradition": "Dvaita",                   "kind": "bhashya"},
+  "vallabh": {"author": "Sri Vallabhacharya",                 "tradition": "Shuddhadvaita",            "kind": "bhashya"},
+  "ms":      {"author": "Sri Madhusudan Saraswati",           "tradition": "Advaita",                  "kind": "bhashya"},
+  "srid":    {"author": "Sri Sridhara Swami",                 "tradition": "Advaita (Bhakti)",         "kind": "bhashya"},
+  "dhan":    {"author": "Sri Dhanpati",                       "tradition": "Advaita",                  "kind": "bhashya"},
+  "venkat":  {"author": "Vedantadeshikacharya Venkatanatha",  "tradition": "Vishishtadvaita",          "kind": "bhashya"},
+  "puru":    {"author": "Sri Purushottamji",                  "tradition": "Shuddhadvaita",            "kind": "bhashya"},
+  "neel":    {"author": "Sri Neelkanth",                      "tradition": "Advaita",                  "kind": "bhashya"},
+  "tej":     {"author": "Swami Tejomayananda",                "tradition": "Advaita (Chinmaya)",       "kind": "commentary"},
+  "chinmay": {"author": "Swami Chinmayananda",                "tradition": "Advaita (Chinmaya)",       "kind": "commentary"},
+  "rams":    {"author": "Swami Ramsukhdas",                   "tradition": "Gita Press",               "kind": "commentary"},
+
+  "literalTranslationPriority": ["gambir", "siva", "san", "adi", "purohit"],
+  "expertRouting": {
+    "The Scholar":      {"bhashya": ["sankar", "ms", "anand"], "verse": ["gambir", "siva"], "commentary": ["siva"]},
+    "The Devotee":      {"bhashya": ["raman", "venkat"],        "verse": ["adi", "prabhu"],  "commentary": ["prabhu"]},
+    "The Pragmatist":   {"bhashya": [],                         "verse": ["siva", "purohit", "san"], "commentary": ["siva"]},
+    "The Psychologist": {"bhashya": [],                         "verse": ["gambir", "siva", "san", "adi", "purohit", "prabhu"], "commentary": []}
+  }
+}

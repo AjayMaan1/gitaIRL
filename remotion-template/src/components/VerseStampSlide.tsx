@@ -12,6 +12,8 @@ interface VerseStampSlideProps {
   chapter: number;
   verse: number;
   sanskritLine?: string;
+  unitLabel?: string;
+  literalTranslation?: { text: string; author: string };
   applyToday?: string;
   theme: ThemeColors;
 }
@@ -20,6 +22,8 @@ export const VerseStampSlide: React.FC<VerseStampSlideProps> = ({
   chapter,
   verse,
   sanskritLine,
+  unitLabel,
+  literalTranslation,
   applyToday,
   theme,
 }) => {
@@ -103,7 +107,7 @@ export const VerseStampSlide: React.FC<VerseStampSlideProps> = ({
           textShadow: "0 2px 10px rgba(0, 0, 0, 0.6)",
         }}
       >
-        BG {chapter}.{verse}
+        BG {unitLabel || `${chapter}.${verse}`}
       </div>
 
       {/* Sanskrit line */}
@@ -120,6 +124,24 @@ export const VerseStampSlide: React.FC<VerseStampSlideProps> = ({
           }}
         >
           {sanskritLine}
+        </div>
+      )}
+
+      {/* Credited literal translation (small) */}
+      {literalTranslation?.text && (
+        <div
+          style={{
+            opacity: sanskritOpacity,
+            fontFamily: VIDEO_CONFIG.FONTS.heading,
+            fontSize: 20,
+            color: "rgba(255, 248, 235, 0.85)",
+            textAlign: "center",
+            marginTop: 10,
+            maxWidth: 860,
+            textShadow: "0 2px 8px rgba(0, 0, 0, 0.5)",
+          }}
+        >
+          “{literalTranslation.text}” — tr. {literalTranslation.author}
         </div>
       )}
     </AbsoluteFill>

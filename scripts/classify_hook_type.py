@@ -36,11 +36,40 @@ from pathlib import Path
 from typing import Any
 
 # Famous verses with cultural recognition
+import os as _os
+
+# Canonical ids (no space) — fetch produces "BG2.47". Compared via _norm_id() so either spelling works.
 FAMOUS_VERSES = [
-    "BG 2.47", "BG 2.20", "BG 3.21", "BG 4.7", "BG 4.8",
-    "BG 9.22", "BG 11.32", "BG 11.33", "BG 12.13", "BG 13.28",
-    "BG 15.15", "BG 18.66",
+    "BG2.47", "BG2.20", "BG3.21", "BG4.7", "BG4.8",
+    "BG9.22", "BG11.32", "BG11.33", "BG12.13", "BG13.28",
+    "BG15.15", "BG18.66",
 ]
+
+# statistical_anchor invites fabricated numbers and names. Disabled until a sourced facts whitelist
+# (scripts/data/hook-fact-whitelist.json) is populated. Enable with ENABLE_STATISTICAL_ANCHOR=1.
+def _statistical_anchor_enabled() -> bool:
+    """Enabled by env, or automatically once the facts store has enough VERIFIED facts (G9)."""
+    if _os.environ.get("ENABLE_STATISTICAL_ANCHOR") == "1":
+        return True
+    if _os.environ.get("ENABLE_STATISTICAL_ANCHOR") == "0":
+        return False
+    try:
+        facts = json.load(open(Path(__file__).resolve().parent / "data" / "facts.json"))
+        verified = sum(1 for f in facts.get("facts", []) if f.get("verified"))
+        return verified >= int(facts.get("minVerifiedForStatisticalAnchor", 20))
+    except (OSError, json.JSONDecodeError, ValueError):
+        return False
+
+
+ENABLE_STATISTICAL_ANCHOR = _statistical_anchor_enabled()
+
+
+def _norm_id(vid: str) -> str:
+    return (vid or "").replace(" ", "").upper()
+
+
+def is_famous(vid: str) -> bool:
+    return _norm_id(vid) in FAMOUS_VERSES
 
 # ── Hook Type Definitions ────────────────────────────────────────────────────
 
@@ -183,15 +212,15 @@ HOOK_TYPES = {
         "label": "Statistical/Factual Anchor",
         "description": "Social proof plus curiosity. Numbers and names stop the scroll.",
         "examples": [
-            "You make roughly 35,000 decisions a day. This verse says only one of them matters.",
-            "Oppenheimer quoted this verse before the first nuclear test. He wasn't talking about war.",
+            "700 verses. One of them is the line you keep coming back to at 2 AM.",
+            "Oppenheimer remembered this verse for the rest of his life after Trinity. He was not talking about war.",
         ],
-        "structural_cue": "Must contain a specific number, name, or verifiable fact.",
+        "structural_cue": "Must contain a specific number, name, or fact that appears in scripts/data/hook-fact-whitelist.json with a source.",
         "grounding_rule": (
-            "The number or fact must connect to a behavior or experience the viewer recognizes, "
-            "not just an impressive credential. "
-            "BAD: '5,000 years old. 700 verses.' "
-            "GOOD: 'You make roughly 35,000 decisions a day. This verse says only one of them matters.'"
+            "ONLY whitelisted, sourced facts may be used. Never invent statistics. The fact must connect to a "
+            "behavior or experience the viewer recognizes, not just an impressive credential. "
+            "BAD: 'You make 35,000 decisions a day.' (unsourced) "
+            "GOOD: '700 verses. One of them is the line you keep coming back to at 2 AM.'"
         ),
     },
     "emotional_timestamp": {
@@ -232,20 +261,18 @@ HOOK_TYPES = {
 # Primary types per verse characteristic (ordered by priority)
 VERSE_TYPE_MAP = {
     # Famous verses: leverage cultural recognition
-    "famous": ["nobody_talks", "statistical_anchor", "paradox"],
-    # By yoga path
+    "famous": ["nobody_talks", "paradox", "micro_scenario"],
+    # By path tag (shatka-based yogaPath)
     "Karma Yoga": ["counterintuitive", "paradox", "micro_scenario"],
     "Jnana Yoga": ["open_question", "pattern_interrupt", "what_if_reframe"],
     "Bhakti Yoga": ["confession", "emotional_timestamp", "direct_address"],
     "Dhyana Yoga": ["pattern_interrupt", "what_if_reframe", "micro_scenario"],
-    "Raja Yoga": ["open_question", "counterintuitive", "pattern_interrupt"],
-    # By theme
-    "saffron": ["counterintuitive", "paradox", "micro_scenario"],
-    "gold": ["emotional_timestamp", "direct_address", "confession"],
-    "blue": ["confession", "emotional_timestamp", "direct_address"],
-    "teal": ["pattern_interrupt", "what_if_reframe", "open_question"],
-    "purple": ["open_question", "pattern_interrupt", "what_if_reframe"],
-    "crimson": ["micro_scenario", "direct_address", "emotional_timestamp"],
+    # By speaker mode (v3): questions/laments/narration get describing formats, never reversals
+    "mode:question": ["open_question", "micro_scenario", "emotional_timestamp"],
+    "mode:lament": ["emotional_timestamp", "micro_scenario", "confession"],
+    "mode:praise": ["what_if_reframe", "open_question", "direct_address"],
+    "mode:narration": ["micro_scenario", "cliffhanger", "open_question"],
+    "mode:resolution": ["pattern_interrupt", "micro_scenario", "direct_address"],
 }
 
 # Angle-specific type overrides (when angle suggests a better structural fit)
@@ -350,7 +377,7 @@ def classify_hook_type(
     angle_types: list[str] = []
 
     # 1. Famous verse check (highest verse-level priority)
-    if verse_id in FAMOUS_VERSES:
+    if is_famous(verse_id):
         verse_types = VERSE_TYPE_MAP["famous"][:]
     # 2. Yoga path types
     elif yoga_path:
@@ -358,9 +385,10 @@ def classify_hook_type(
             if path_key in yoga_path:
                 verse_types = types[:]
                 break
-    # 3. Theme types
-    if not verse_types and theme in VERSE_TYPE_MAP:
-        verse_types = VERSE_TYPE_MAP[theme][:]
+    # 3. Speaker mode (v3) — theme colours no longer influence hook types
+    mode_key = f"mode:{verse_data.get('verseMode', 'teaching')}"
+    if mode_key in VERSE_TYPE_MAP:
+        verse_types = VERSE_TYPE_MAP[mode_key][:] + [t for t in verse_types if t not in VERSE_TYPE_MAP[mode_key]]
 
     # 4. Angle-specific types
     if angle and angle in ANGLE_TYPE_MAP:
@@ -402,6 +430,9 @@ def classify_hook_type(
             if c not in boosted_ordered:
                 boosted_ordered.append(c)
         candidates = boosted_ordered + remaining
+
+    if not ENABLE_STATISTICAL_ANCHOR:
+        candidates = [c for c in candidates if c != "statistical_anchor"] or ["micro_scenario"]
 
     # Use variant_index to rotate through candidates
     selected = candidates[variant_index % len(candidates)]
@@ -458,8 +489,8 @@ def main():
     parser.add_argument("--verse-id", help="Specific verse ID (e.g., 'BG 2.47')")
     args = parser.parse_args()
 
-    project_root = Path(__file__).parent.parent
-    verse_file = project_root / "output" / "latest_gita_verse.json"
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from output_paths import LATEST_VERSE_FILE as verse_file
 
     if not verse_file.exists():
         print(f"[ERROR] {verse_file} not found. Run fetch_gita_verse.py first.")
@@ -474,13 +505,13 @@ def main():
     verse_id = verse_data.get("_id", "Unknown")
     yoga_path = verse_data.get("yogaPath", "")
     theme = verse_data.get("theme", "saffron")
-    is_famous = verse_id in FAMOUS_VERSES
+    is_famous_v = is_famous(verse_id)
 
     print(f"Hook Type Classification for {verse_id}")
     print(f"{'=' * 60}")
     print(f"  Yoga Path: {yoga_path}")
     print(f"  Theme:     {theme}")
-    print(f"  Famous:    {'Yes' if is_famous else 'No'}")
+    print(f"  Famous:    {'Yes' if is_famous_v else 'No'}")
     print()
 
     # Show classification for each angle

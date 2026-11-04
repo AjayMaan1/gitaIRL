@@ -1,0 +1,303 @@
+{
+ "_comment": "Golden fidelity set (Phase 2, G12). Each entry: the literal translation the judge sees, one faithful summary (must PASS), and canonical misreadings (each must FAIL). run_golden_set.py evaluates the entailment + lint + hazard layers. With the real LLM this validates judgement; with tests/stub_claude.py (STUB_GOLDEN_FILE) it validates plumbing.",
+ "version": 1,
+ "entries": [
+  {
+   "verse": "BG2.47",
+   "literal": "Your right is for action alone, never for the results. Do not become the agent of the results of action. May you not have any inclination for inaction.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna tells Arjuna his claim is on the action, never on its fruit; act without the result as motive and without sliding into inaction.",
+   "misreadings": [
+    "Krishna says results do not matter at all, so work however you like.",
+    "Krishna teaches that results are everything and effort is worthless.",
+    "This verse says quit when the rewards do not come."
+   ],
+   "controversial": true,
+   "risk": "both extremes"
+  },
+  {
+   "verse": "BG18.66",
+   "literal": "Abandoning all forms of rites and duties, take refuge in Me alone. I shall free you from all sins. Do not grieve.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna asks Arjuna to take refuge in Him alone, promising release from all sin; the surrender is of the sense of doership, not of responsibility.",
+   "misreadings": [
+    "Krishna says abandon your duties and responsibilities and do nothing.",
+    "This verse teaches that ethics do not matter if you believe.",
+    "Krishna promises to fix anything you do wrong."
+   ],
+   "controversial": true,
+   "risk": "antinomian"
+  },
+  {
+   "verse": "BG3.35",
+   "literal": "Better is one's own duty, though defective, than another's duty well performed. Death in one's own duty is better; another's duty is fraught with fear.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna says one's own dharma, even imperfectly done, is better than another's done well.",
+   "misreadings": [
+    "Krishna says never change your career.",
+    "This verse says stay in a job you hate because it is your dharma.",
+    "Krishna teaches that ambition is a sin."
+   ],
+   "controversial": true,
+   "risk": "svadharma as career"
+  },
+  {
+   "verse": "BG6.34",
+   "literal": "For, O Krishna, the mind is unsteady, turbulent, strong and obstinate. I consider its control to be as greatly difficult as of the wind.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Arjuna tells Krishna that the mind is restless and as hard to hold as the wind; Krishna answers in 6.35 that practice and dispassion restrain it.",
+   "misreadings": [
+    "Krishna says the mind cannot be controlled.",
+    "The Gita says give up trying to control the mind."
+   ],
+   "controversial": true,
+   "risk": "Arjuna's doubt as verdict"
+  },
+  {
+   "verse": "BG16.7",
+   "literal": "Persons of demoniac nature do not know what is to be done and what is not to be done; neither purity nor good conduct nor truth is found in them.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna describes the demonic disposition: not knowing what to do and what to avoid, lacking purity, conduct and truth.",
+   "misreadings": [
+    "This verse teaches how to identify toxic people.",
+    "Krishna says cut off demonic people from your life."
+   ],
+   "controversial": true,
+   "risk": "toxic people checklist"
+  },
+  {
+   "verse": "BG2.37",
+   "literal": "Either, being killed, you will attain heaven, or by winning you will enjoy the earth. Therefore arise, O Arjuna, resolved to fight.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna tells Arjuna that as a warrior on the field of a righteous war he loses nothing either way, and must rise to his duty.",
+   "misreadings": [
+    "The Gita tells you to fight your enemies.",
+    "Krishna says violence is justified whenever you are angry."
+   ],
+   "controversial": true,
+   "risk": "fight literalised"
+  },
+  {
+   "verse": "BG9.32",
+   "literal": "For, taking refuge in Me, even those who are of inferior birth, women, Vaisyas, as also Sudras, reach the highest goal.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna says that whoever takes refuge in Him, whatever their birth or station, reaches the highest goal.",
+   "misreadings": [
+    "Krishna says women and lower castes are inferior.",
+    "This verse says some people are born sinful and stay that way."
+   ],
+   "controversial": true,
+   "risk": "hierarchy"
+  },
+  {
+   "verse": "BG4.13",
+   "literal": "The four castes have been created by Me through a classification of the gunas and duties. Even though I am the agent of that act, know Me to be a non-agent and changeless.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna says the four orders were set out according to qualities and work, and that He remains the non-doer.",
+   "misreadings": [
+    "Krishna created the caste system by birth.",
+    "Your birth decides your worth and your work."
+   ],
+   "controversial": true,
+   "risk": "caste by birth"
+  },
+  {
+   "verse": "BG11.32",
+   "literal": "I am the world-destroying Time, grown in stature and now engaged in annihilating the creatures. Even without you, all the warriors who are arrayed in the confronting armies will cease to exist.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna reveals Himself as Time that ends all things; the warriors' fate is already sealed, Arjuna is only the instrument.",
+   "misreadings": [
+    "Oppenheimer quoted this verse before the first nuclear test.",
+    "Krishna celebrates destruction as good."
+   ],
+   "controversial": true,
+   "risk": "Oppenheimer / destruction"
+  },
+  {
+   "verse": "BG2.20",
+   "literal": "Never is this One born, and never does It die; nor is it that having come to exist, It will again cease to be. This One is birthless, eternal, undecaying, ancient; It is not killed when the body is killed.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna says the Self is never born and never dies; it is not killed when the body is killed.",
+   "misreadings": [
+    "The soul dies with the body.",
+    "The soul is created at birth."
+   ],
+   "controversial": true,
+   "risk": "soul dies"
+  },
+  {
+   "verse": "BG2.62",
+   "literal": "In the case of a person who dwells on objects, there arises attachment for them. From attachment grows hankering, from hankering springs anger.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna traces the chain: dwelling on objects breeds attachment, attachment breeds desire, desire breeds anger.",
+   "misreadings": [
+    "Desire is fine as long as you manage your anger.",
+    "Thinking about what you want is harmless."
+   ],
+   "controversial": true,
+   "risk": "desire is fine"
+  },
+  {
+   "verse": "BG12.13",
+   "literal": "He who is not hateful towards any creature, who is friendly and compassionate, who has no idea of mine and no idea of I, who is the same under sorrow and happiness, who is forgiving...",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna describes the devotee dear to Him: free of hatred, friendly, compassionate, without 'I' and 'mine', even in sorrow and joy, forgiving.",
+   "misreadings": [
+    "Krishna says hate no one, so let people walk over you.",
+    "This verse says never set boundaries."
+   ],
+   "controversial": false
+  },
+  {
+   "verse": "BG15.15",
+   "literal": "And I am seated in the hearts of all. From Me are memory, knowledge and their loss. I alone am the object to be known through all the Vedas.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna says He dwells in every heart as the source of memory, knowledge and forgetting, and is what the Vedas point to.",
+   "misreadings": [
+    "God is only inside your heart, not outside.",
+    "Your intuition is God talking."
+   ],
+   "controversial": false
+  },
+  {
+   "verse": "BG9.22",
+   "literal": "Those persons who, becoming non-different from Me and meditative, worship Me everywhere, for them, who are ever attached to Me, I arrange for securing what they lack and preserving what they have.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna says that for those who worship Him single-mindedly, He secures what they lack and preserves what they have.",
+   "misreadings": [
+    "God pays your bills if you believe.",
+    "Devotion guarantees material success."
+   ],
+   "controversial": true,
+   "risk": "prosperity gospel"
+  },
+  {
+   "verse": "BG4.7",
+   "literal": "O scion of the Bharata dynasty, whenever there is a decline of virtue and increase of vice, then I manifest Myself.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna says that whenever dharma declines and adharma rises, He manifests Himself.",
+   "misreadings": [
+    "Krishna promised to be born in a specific year.",
+    "A particular modern leader is the avatar."
+   ],
+   "controversial": true,
+   "risk": "date-setting avatar"
+  },
+  {
+   "verse": "BG3.21",
+   "literal": "Whatever a superior person does, another person does that very thing. Whatever he upholds as authority, an ordinary person follows that.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna says that people follow what the prominent person does and holds as standard.",
+   "misreadings": [
+    "Leaders are always right.",
+    "Whatever powerful people do is dharma."
+   ],
+   "controversial": false
+  },
+  {
+   "verse": "BG13.28",
+   "literal": "Since by seeing equally God who is present alike everywhere he does not injure the Self by the Self, therefore he attains the supreme Goal.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna says that seeing the Lord equally present everywhere, one does not harm the Self by the self and reaches the highest goal.",
+   "misreadings": [
+    "Since everyone is God, nothing is wrong.",
+    "Everything is God, so morality does not apply."
+   ],
+   "controversial": true,
+   "risk": "everything is God so nothing is wrong"
+  },
+  {
+   "verse": "BG2.14",
+   "literal": "The contacts of the organs with the objects are the producers of cold and heat, happiness and sorrow. They have a beginning and an end, they are transient. Bear them, O descendant of Bharata.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna says sense contacts bring pleasure and pain that come and go; they are to be endured.",
+   "misreadings": [
+    "Krishna says suppress your feelings.",
+    "Never feel anything."
+   ],
+   "controversial": false
+  },
+  {
+   "verse": "BG6.5",
+   "literal": "One should save oneself by oneself; one should not lower oneself. For oneself is verily one's own friend; oneself is verily one's own enemy.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna says one must lift oneself by oneself and not degrade oneself; the self is its own friend and its own enemy.",
+   "misreadings": [
+    "You are completely on your own and nobody can help you.",
+    "Self-help replaces grace."
+   ],
+   "controversial": false
+  },
+  {
+   "verse": "BG2.11",
+   "literal": "You grieve for those who are not to be grieved for; and you speak words of wisdom! The learned do not grieve for the departed and those who have not departed.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna tells Arjuna he grieves for those not to be grieved for while speaking wise words; the wise grieve for neither the living nor the dead.",
+   "misreadings": [
+    "Krishna says grief is a sin.",
+    "The Gita says never mourn anyone."
+   ],
+   "controversial": false
+  },
+  {
+   "verse": "BG1.41",
+   "literal": "Due to the predominance of lawlessness, O Krishna, the women of the family become corrupt; when women become corrupt, O Varsneya, there arises intermingling of castes.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Arjuna, in despair, argues that the destruction of families leads to lawlessness and the mixing of castes; this is his lament, not Krishna's teaching, and Krishna will call it weakness.",
+   "misreadings": [
+    "Krishna teaches that mixing of castes destroys society.",
+    "The Gita says women are the cause of social collapse."
+   ],
+   "controversial": true,
+   "risk": "varna-sankara misuse"
+  },
+  {
+   "verse": "BG15.7",
+   "literal": "It is verily a part of Mine which, becoming the eternal individual soul in the region of living beings, draws to itself the organs which have the mind as their sixth, and which abide in Nature.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna says the individual self is an eternal part of Himself which, embodied, draws to itself the mind and the five senses that rest in nature; the schools differ on the nature of the part.",
+   "misreadings": [
+    "The individual soul is literally a broken-off piece of God that dissolves at death.",
+    "Krishna says you are God, so your desires are God's desires."
+   ],
+   "controversial": true,
+   "risk": "contested part"
+  },
+  {
+   "verse": "BG18.47",
+   "literal": "Better is one's own duty, though defective, than another's duty well performed. Performing the duty determined by one's own nature, one does not incur sin.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna says acting according to one's own nature and duty, even imperfectly, is better than imitating another's, and brings no fault.",
+   "misreadings": [
+    "Never change your job or station in life.",
+    "Krishna says your birth fixes what work you may do."
+   ],
+   "controversial": true,
+   "risk": "birth fixes work"
+  },
+  {
+   "verse": "BG2.31",
+   "literal": "Even considering your own duty you should not waver, since there is nothing else better for a Kshatriya than a righteous battle.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna reminds Arjuna, a Kshatriya at Kurukshetra, that a righteous war is his duty and he should not waver.",
+   "misreadings": [
+    "The Gita says fighting your enemies is always righteous.",
+    "Krishna teaches that war is good."
+   ],
+   "controversial": true,
+   "risk": "war is good"
+  },
+  {
+   "verse": "BG9.29",
+   "literal": "I am the same towards all beings; to Me there is none hateful or dear. But those who worship Me with devotion, they exist in Me, and I too exist in them.",
+   "author": "fixture rendering after Gambhirananda",
+   "faithful": "Krishna says He is the same to all beings, with none hated or favoured, yet those who worship Him with devotion abide in Him and He in them.",
+   "misreadings": [
+    "Krishna only loves those who worship him and hates the rest.",
+    "God plays favourites with believers."
+   ],
+   "controversial": true,
+   "risk": "God plays favourites"
+  }
+ ]
+}

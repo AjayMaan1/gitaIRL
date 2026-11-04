@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LockedMeaningV2",
+  "type": "object",
+  "required": [
+    "version",
+    "status",
+    "locked",
+    "verseRef",
+    "sourceHash",
+    "verseMode",
+    "anchorMeaning",
+    "universalPrinciple",
+    "meaningBoundary",
+    "expertConsensus",
+    "expertStatements"
+  ],
+  "properties": {
+    "version": {
+      "const": 2
+    },
+    "status": {
+      "enum": [
+        "locked",
+        "locked_conservative",
+        "needs_review",
+        "approved_manual",
+        "legacy"
+      ]
+    },
+    "resolution": {
+      "type": "object"
+    },
+    "locked": {
+      "type": "boolean"
+    },
+    "verseRef": {
+      "type": "string",
+      "pattern": "^BG[0-9]+\\.[0-9]+$"
+    },
+    "sourceHash": {
+      "type": "string",
+      "minLength": 16
+    },
+    "verseMode": {
+      "enum": [
+        "teaching",
+        "question",
+        "praise",
+        "narration",
+        "resolution",
+        "lament"
+      ]
+    },
+    "answeredIn": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "anchorMeaning": {
+      "type": "string"
+    },
+    "universalPrinciple": {
+      "type": "string"
+    },
+    "meaningBoundary": {
+      "type": "string"
+    },
+    "tension": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "expertConsensus": {
+      "type": "string",
+      "pattern": "^[0-9]+/[0-9]+$"
+    },
+    "consensusNote": {
+      "type": "string"
+    },
+    "expertStatements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "expert",
+          "tradition",
+          "meaning_statement",
+          "key_concept",
+          "not_this",
+          "evidence",
+          "evidenceVerified"
+        ],
+        "properties": {
+          "expert": {
+            "type": "string"
+          },
+          "tradition": {
+            "type": "string"
+          },
+          "sourcesSeen": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "meaning_statement": {
+            "type": "string"
+          },
+          "key_concept": {
+            "type": "string"
+          },
+          "not_this": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "sourceKey",
+                "quote"
+              ],
+              "properties": {
+                "sourceKey": {
+                  "type": "string"
+                },
+                "quote": {
+                  "type": "string"
+                },
+                "verified": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "evidenceVerified": {
+            "type": "boolean"
+          },
+          "confidence": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "lens": {
+            "type": "string"
+          },
+          "school": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "number"
+          },
+          "verifiedQuotes": {
+            "type": "integer"
+          },
+          "cluster": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "regrounded": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "approved_areas": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "rejected_areas": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "humanApproval": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "agreement": {
+      "type": "object"
+    },
+    "contested": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "philology": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "application": {
+      "type": "object"
+    }
+  }
+}

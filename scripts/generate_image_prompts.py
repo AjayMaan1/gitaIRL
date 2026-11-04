@@ -131,8 +131,8 @@ SPEAKER_VISUAL = {
             "eyes radiating calm wisdom"
         ),
         "charioteer": (
-            "standing on Arjuna's magnificent war chariot drawn by four white horses, "
-            "holding the reins with effortless grace, golden armor reflecting firelight, "
+            "standing on Arjuna's magnificent war chariot drawn by four white horses, the Hanuman banner above, "
+            "holding only the reins and whip, unarmed and unarmoured as Parthasarathi, "
             "the vast Kurukshetra battlefield stretching behind"
         ),
     },
@@ -152,9 +152,9 @@ SPEAKER_VISUAL = {
     },
     "Dhritarashtra": {
         "appearance": (
-            "Elderly blind king on an ornate golden throne, "
-            "silk blindfold across his eyes, jeweled crown, "
-            "hands gripping the armrests with anxious tension, "
+            "Elderly king, blind from birth, eyes unfocused and clouded, face uncovered, "
+            "on an ornate golden throne in Hastinapura, jeweled crown, "
+            "hands gripping the armrests with anxious tension as he listens to Sanjaya, "
             "shadows of flickering oil lamps across his worried face"
         ),
     },
@@ -957,7 +957,22 @@ def _get_chapter_setting(chapter: int, yoga_path: str) -> str:
 
 # ─── Main generator ──────────────────────────────────────────────────────
 
-def generate_prompts(props, dynamic_visuals=None):
+from iconography import negative_block as _icon_negative, speaker_must as _icon_must  # noqa: E402
+
+
+def _apply_iconography(prompts: list, speaker: str, chapter: int) -> list:
+    """Append the NEGATIVE iconography block to every prompt and record the rules on the entry."""
+    neg = _icon_negative(speaker, chapter)
+    must = _icon_must(speaker, chapter)
+    for p in prompts:
+        if "ICONOGRAPHY (NEGATIVE" not in p.get("prompt", ""):
+            p["prompt"] = p["prompt"].rstrip() + "\n\n" + neg
+        p["negative"] = neg
+        p["iconographyMust"] = must
+    return prompts
+
+
+def generate_prompts(props, dynamic_visuals=None, angle_slug: str | None = None):
     """
     Generate image prompts driven by the verse structure.
     Slide count is determined by the verse, not a template.
@@ -979,8 +994,12 @@ def generate_prompts(props, dynamic_visuals=None):
     slide_num = 0
 
     # Rotate visual style daily for variety
-    day_seed = hash(date.today().isoformat())
+    day_seed = int(date.today().strftime('%Y%m%d'))  # deterministic (str hash is salted per process)
     style_name, style_text = _select_visual_style(day_seed)
+    # L1 arm (HLD §4.5): when select_daily_strategy assigned a visual_style arm, it wins over the rotation.
+    _arm = ((props.get("armAssignments") or {}).get("visual_style") or {}).get("arm")
+    if _arm in VISUAL_STYLES:
+        style_name, style_text = _arm, VISUAL_STYLES[_arm]
     speaker_desc = _get_speaker_desc(speaker, chapter, day_seed)
 
     def _style_block(is_modern=False):
@@ -1282,6 +1301,13 @@ def generate_prompts(props, dynamic_visuals=None):
             ),
         })
 
+    # Per-angle filenames: every angle used to write hook-{ch}-{vs}.png into one shared images/ dir, and the
+    # image generator skips existing files, so angles 2..N silently reused angle 1's pictures.
+    slug = angle_slug or props.get("angleSlug")
+    if slug:
+        for p in prompts:
+            p["filename"] = f"{slug}-{p['filename']}"
+
     return prompts
 
 
@@ -1382,7 +1408,7 @@ def main():
 
     today_dir = out_dir  # compat alias for rest of function
 
-    day_seed = hash(date.today().isoformat())
+    day_seed = int(date.today().strftime('%Y%m%d'))  # deterministic (str hash is salted per process)
     style_name, _ = _select_visual_style(day_seed)
     tradition = _select_krishna_tradition(day_seed)
     print(f"  Visual style: {style_name} (rotates daily)")
@@ -1454,7 +1480,18 @@ def main():
         verse = props.get("verse", "?")
         print(f"  Verse: BG {chapter}.{verse}")
 
-        prompts = generate_prompts(props, dynamic_visuals=dynamic_visuals)
+        prompts = generate_prompts(props, dynamic_visuals=dynamic_visuals, angle_slug=version_id)
+
+        # FIX (ARCHITECTURE audit B8): the visual style and Krishna tradition were chosen above and
+        # printed, but never written anywhere structured — only the log line knew them, so no later
+        # analysis could ever attribute a reel's performance to its visual style. Record them on the
+        # angle JSON (same object the post manifest reads) so they survive into post-manifest.json.
+        if version_id is not None and (today_dir / version_id / "gita_verse.json").exists():
+            _arm = ((props.get("armAssignments") or {}).get("visual_style") or {}).get("arm")
+            props["_visualStyle"] = _arm if _arm in VISUAL_STYLES else style_name
+            props["_krishnaTradition"] = tradition.get("label", tradition) if isinstance(tradition, dict) else tradition
+            with open(today_dir / version_id / "gita_verse.json", "w") as f:
+                json.dump(props, f, ensure_ascii=False, indent=2)
 
         # Show what was decided
         print(f"  Slides: {len(prompts)}")

@@ -1,0 +1,43 @@
+sequenceDiagram
+  autonumber
+  participant T as Scheduler
+  participant WH as Warehouse
+  participant L as Learners L1–L4
+  participant A as Analyst (LLM, evidence-bound)
+  participant CB as Challenger Builder
+  participant G as Offline Gates
+  participant SH as Shadow Runner
+  participant CN as Canary
+  participant PB as Playbook
+  participant O as Owner
+
+  T->>L: nightly: refresh L1 posteriors (72h rewards, admissibility from qa_events)
+  L->>PB: class-0 write (bounded step) + audit log entry
+  T->>L: weekly: L2 pair concordance · L3 failure clustering · L4 exemplar index
+  L->>WH: learner outputs (concordance, clusters, cost model)
+  T->>A: weekly: run stored fact queries → facts.json
+  A->>A: hypotheses {claim, evidence_query_id, effect, CI, change_class, experiment}
+  A->>A: drop any claim without evidence_query_id
+  A->>O: reports/insights-YYYY-WW.md (digest)
+  A->>CB: class-1 proposals (writer guidance, persona few-shots, exemplar rules, pools)
+  CB->>G: challenger playbook vN+1-rc
+  G->>G: schema ok? no immutable keys? golden set passes? replay backtest ≥ champion?
+  alt gate fails
+    G-->>CB: rejected (logged)
+  else passes
+    G->>SH: shadow for S days (default 5)
+    SH->>SH: generate with champion AND challenger — post champion only
+    SH->>WH: first-pass screen rate · veto rate · angle fit · LLM cost (both arms)
+    alt challenger worse on any fidelity/cost metric
+      SH-->>CB: rejected
+    else
+      SH->>CN: canary: ≤ 1 in 4 posts for C posts (default 12)
+      CN->>WH: rewards + guardrails by arm
+      alt guardrail breach (negative comments ↑, veto ↑, reward < p10 twice)
+        CN->>PB: rollback to champion, freeze experiments, alert owner
+      else reward ≥ champion & guardrails hold
+        CN->>PB: promote vN+1 (new champion), archive vN
+      end
+    end
+  end
+  A->>O: class-2 (gates) / class-3 (code) proposals → approval required, never auto-applied

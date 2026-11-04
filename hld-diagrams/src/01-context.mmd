@@ -1,0 +1,25 @@
+flowchart LR
+  classDef ext fill:#f4f4f4,stroke:#888,color:#222
+  classDef sys fill:#e8f1fb,stroke:#2b6cb0,color:#111,stroke-width:2px
+  classDef human fill:#fff4e0,stroke:#c47f00,color:#111
+
+  Owner(("Owner<br/>(weekly digest, class-2/3 approvals)")):::human
+  Engine["GitaIRL Autonomous Reel Engine<br/>(single host, one process per job, file + DuckDB state)"]:::sys
+  IG["Instagram Graph API<br/>publish · insights · comments · business discovery · hashtag search"]:::ext
+  YT["YouTube Data API<br/>(Shorts, optional)"]:::ext
+  LLM["LLM providers<br/>Claude (writer/judges) · optional second judge model"]:::ext
+  IMG["Image providers<br/>Gemini API · Cloudflare · Gemini web · curated library"]:::ext
+  DS["Gita dataset<br/>701 verses, translations, bhashyas"]:::ext
+  Peers["Peer creator accounts & hashtags<br/>(public metadata only, via Graph API)"]:::ext
+  Sched["Scheduler<br/>systemd timers / cron"]:::ext
+
+  Sched -->|"run · publish · collect · learn · evolve"| Engine
+  DS --> Engine
+  Engine <-->|"prompts / JSON"| LLM
+  Engine <-->|"prompts / PNG"| IMG
+  Engine -->|"reels, covers, captions"| IG
+  IG -->|"media ids, metrics @ horizons, comments"| Engine
+  Peers -->|"captions, likes, comments, timestamps"| IG
+  Engine -.->|"Shorts"| YT
+  Engine -->|"weekly insight digest, proposals"| Owner
+  Owner -->|"decisions, approvals, kill switch"| Engine

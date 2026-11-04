@@ -19,7 +19,16 @@ from typing import Dict, List, Any
 
 PROJECT_ROOT = Path(__file__).parent.parent
 DATA_DIR = PROJECT_ROOT / "scripts" / "data"
-PREFS_PATH = DATA_DIR / "user-preferences.json"
+import os
+PREFS_PATH = Path(os.environ.get("GITA_PREFS_PATH", DATA_DIR / "user-preferences.json"))
+
+
+def _score(variant) -> float:
+    """Rank score (engagement reviewers, post-gate). aiRating no longer exists; legacy files fall back to it."""
+    sc = variant.get("scores") or {}
+    if sc.get("rankScore") is not None:
+        return float(sc["rankScore"])
+    return float((variant.get("aiRating") or {}).get("overall", 0) or 0)
 
 
 def initialize_preferences() -> Dict[str, Any]:
@@ -47,8 +56,17 @@ def load_preferences() -> Dict[str, Any]:
 
 
 def load_text_variants(date_str: str) -> Dict[str, Any]:
-    """Load text variants for given date."""
-    variants_file = PROJECT_ROOT / "output" / date_str / "text-variants.json"
+    """Load text variants: verse layout (current verse) first, legacy date layout as fallback."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from output_paths import OUTPUT_DIR, current_verse, text_variants_path
+    variants_file = None
+    cv = current_verse()
+    if cv:
+        candidate = text_variants_path(*cv)
+        if candidate.exists():
+            variants_file = candidate
+    if variants_file is None:
+        variants_file = OUTPUT_DIR / date_str / "text-variants.json"
 
     if not variants_file.exists():
         print(f"[ERROR] Text variants not found: {variants_file}")
@@ -79,7 +97,7 @@ def update_angle_preferences(prefs: Dict, variants: List[Dict], selected_ids: Li
         angle_prefs = prefs["angle_preferences"][angle]
         angle_prefs["seen"] += 1
 
-        ai_rating = variant["aiRating"]["overall"]
+        ai_rating = _score(variant)
 
         if variant["id"] in selected_ids:
             # User selected this variant
@@ -124,7 +142,7 @@ def update_angle_preferences(prefs: Dict, variants: List[Dict], selected_ids: Li
 def update_rating_calibration(prefs: Dict, variants: List[Dict], selected_ids: List[str]):
     """Update AI rating calibration statistics."""
     # Find AI's top pick (highest overall rating)
-    variants_sorted = sorted(variants, key=lambda v: v["aiRating"]["overall"], reverse=True)
+    variants_sorted = sorted(variants, key=_score, reverse=True)
     ai_top_pick = variants_sorted[0]["id"]
 
     if ai_top_pick in selected_ids:
@@ -145,7 +163,7 @@ def update_rating_calibration(prefs: Dict, variants: List[Dict], selected_ids: L
 def add_selection_to_history(prefs: Dict, date_str: str, selected_ids: List[str], variants: List[Dict]):
     """Add this session to selection history."""
     selected_angles = [v["angle"] for v in variants if v["id"] in selected_ids]
-    selected_ratings = [v["aiRating"]["overall"] for v in variants if v["id"] in selected_ids]
+    selected_ratings = [_score(v) for v in variants if v["id"] in selected_ids]
 
     history_entry = {
         "date": date_str,

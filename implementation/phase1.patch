@@ -1,0 +1,2581 @@
+diff --git a/.gitignore b/.gitignore
+index 438ff4c..917a654 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -41,3 +41,8 @@ scripts/data/warehouse.lock
+ scripts/data/guard/
+ scripts/data/instagram_credentials.json
+ output/publish-queue.json
++scripts/data/playbook/
++reports/insights-*
++
++# placeholder renders copied in by sandbox/offline runs (originals from the snapshot stay tracked)
++remotion-template/public/library/generated/
+diff --git a/ops/systemd/README.md b/ops/systemd/README.md
+index 2635c05..1327965 100644
+--- a/ops/systemd/README.md
++++ b/ops/systemd/README.md
+@@ -11,7 +11,8 @@ cp ops/systemd/*.service ops/systemd/*.timer ~/.config/systemd/user/
+ systemctl --user daemon-reload
+ systemctl --user enable --now gitairl-run.timer gitairl-publish-slot.timer \
+   gitairl-collect-insights.timer gitairl-collect-comments.timer \
+-  gitairl-collect-account.timer gitairl-collect-peers.timer gitairl-qualify.timer
++  gitairl-collect-account.timer gitairl-collect-peers.timer gitairl-qualify.timer \
++  gitairl-learn-nightly.timer gitairl-learn-weekly.timer
+ loginctl enable-linger "$USER"   # so user timers run without an active login session
+ ```
+ 
+@@ -24,6 +25,8 @@ loginctl enable-linger "$USER"   # so user timers run without an active login se
+ | `gitairl-publish-slot.timer` | every 5 min | `ops/publish_slot_tick.py` — posts due queue entries |
+ | `gitairl-collect-insights.timer` | every 5 min | `collect/insights.py --sweep` — due horizons only |
+ | `gitairl-collect-comments.timer` | every 30 min | `collect/comments.py --sweep` |
++| `gitairl-learn-nightly.timer` | 23:30 daily | `learn/run.py --nightly` — rewards → L1 posteriors + admissibility → Playbook (Class 0) |
++| `gitairl-learn-weekly.timer` | Sunday 05:00 | `learn/run.py --weekly` — L3 guidance, L4 exemplars, insight report |
+ 
+ Check status / logs: `systemctl --user status gitairl-run.timer`, `journalctl --user -u gitairl-run.service -n 100`.
+ 
+diff --git a/ops/systemd/gitairl-learn-nightly.service b/ops/systemd/gitairl-learn-nightly.service
+new file mode 100644
+index 0000000..d96715b
+--- /dev/null
++++ b/ops/systemd/gitairl-learn-nightly.service
+@@ -0,0 +1,10 @@
++[Unit]
++Description=GitaIRL: nightly learner (L1 posteriors, admissibility)
++After=network-online.target
++
++[Service]
++Type=oneshot
++WorkingDirectory=%h/gitaIRL
++Environment=PYTHONUNBUFFERED=1
++# EDIT: point at the project venv's python
++ExecStart=%h/gitaIRL/.venv/bin/python3 scripts/learn/run.py --nightly
+diff --git a/ops/systemd/gitairl-learn-nightly.timer b/ops/systemd/gitairl-learn-nightly.timer
+new file mode 100644
+index 0000000..abdbd8e
+--- /dev/null
++++ b/ops/systemd/gitairl-learn-nightly.timer
+@@ -0,0 +1,10 @@
++[Unit]
++Description=Timer: nightly learner (L1 posteriors, admissibility)
++
++[Timer]
++OnCalendar=*-*-* 23:30:00
++Persistent=true
++RandomizedDelaySec=120
++
++[Install]
++WantedBy=default.target
+diff --git a/ops/systemd/gitairl-learn-weekly.service b/ops/systemd/gitairl-learn-weekly.service
+new file mode 100644
+index 0000000..da2adfd
+--- /dev/null
++++ b/ops/systemd/gitairl-learn-weekly.service
+@@ -0,0 +1,10 @@
++[Unit]
++Description=GitaIRL: weekly learner (L3 guidance, L4 exemplars, insight report)
++After=network-online.target
++
++[Service]
++Type=oneshot
++WorkingDirectory=%h/gitaIRL
++Environment=PYTHONUNBUFFERED=1
++# EDIT: point at the project venv's python
++ExecStart=%h/gitaIRL/.venv/bin/python3 scripts/learn/run.py --weekly
+diff --git a/ops/systemd/gitairl-learn-weekly.timer b/ops/systemd/gitairl-learn-weekly.timer
+new file mode 100644
+index 0000000..e44c067
+--- /dev/null
++++ b/ops/systemd/gitairl-learn-weekly.timer
+@@ -0,0 +1,10 @@
++[Unit]
++Description=Timer: weekly learner (L3 guidance, L4 exemplars, insight report)
++
++[Timer]
++OnCalendar=Sun *-*-* 05:00:00
++Persistent=true
++RandomizedDelaySec=300
++
++[Install]
++WantedBy=default.target
+diff --git a/scripts/collect/comments.py b/scripts/collect/comments.py
+index e9343d0..ef8db39 100644
+--- a/scripts/collect/comments.py
++++ b/scripts/collect/comments.py
+@@ -46,20 +46,20 @@ Return ONLY valid JSON: {{"label": "praise"}}"""
+ 
+ def classify_comment(text: str) -> str:
+     try:
+-        res = call_judge_json(CLASSIFY_TEMPLATE.format(text=text[:1000]), tag="comment_classifier")
++        res = call_judge_json(CLASSIFY_TEMPLATE.format(text=text[:1000]))
+         label = str(res.get("label", "")).strip().lower() if isinstance(res, dict) else ""
+         return label if label in LABELS else "other"
+     except Exception:  # noqa: BLE001 — a labelling failure must not stop collection (LLMError or otherwise)
+         return "unclassified"
+ 
+ 
+-def _due_media(con, horizons=(24, 72)) -> List[str]:
++def _due_media(con, horizons=(24, 72), force: bool = False) -> List[str]:
+     rows = con.execute("SELECT media_id, posted_at FROM posts WHERE posted_at IS NOT NULL").fetchall()
+     now = datetime.now()
+     out = []
+     for media_id, posted_at in rows:
+         posted = posted_at if isinstance(posted_at, datetime) else datetime.fromisoformat(str(posted_at))
+-        if any(now >= posted + timedelta(hours=h) for h in horizons):
++        if force or any(now >= posted + timedelta(hours=h) for h in horizons):
+             out.append(media_id)
+     return out
+ 
+@@ -72,11 +72,11 @@ def collect_for_media(backend, media_id: str) -> int:
+     return len(comments)
+ 
+ 
+-def sweep() -> Dict[str, Any]:
++def sweep(force: bool = False) -> Dict[str, Any]:
+     creds = load_credentials()
+     backend = graph_api.get_backend(creds)
+     with connect() as con:
+-        media_ids = _due_media(con)
++        media_ids = _due_media(con, force=force)
+     total = 0
+     for mid in media_ids:
+         try:
+@@ -90,6 +90,7 @@ def main() -> int:
+     ap = argparse.ArgumentParser()
+     ap.add_argument("--sweep", action="store_true")
+     ap.add_argument("--media-id")
++    ap.add_argument("--force", action="store_true", help="SANDBOX ONLY: ignore the 24h/72h horizons")
+     args = ap.parse_args()
+     if args.media_id:
+         creds = load_credentials()
+@@ -97,7 +98,7 @@ def main() -> int:
+         n = collect_for_media(backend, args.media_id)
+         print(f"[collect_comments] {args.media_id}: {n} comment(s)")
+         return 0
+-    result = sweep()
++    result = sweep(force=args.force)
+     print(f"[collect_comments] posts checked={result['posts']} comments recorded={result['comments']}")
+     return 0
+ 
+diff --git a/scripts/collect/insights.py b/scripts/collect/insights.py
+index 3fabff7..b6a878c 100644
+--- a/scripts/collect/insights.py
++++ b/scripts/collect/insights.py
+@@ -34,7 +34,9 @@ METRICS = ["views", "reach", "shares", "saved", "likes", "comments", "total_inte
+           "ig_reels_avg_watch_time", "ig_reels_video_view_total_time"]  # VERIFY names against your pinned API version
+ 
+ 
+-def _due_media(con) -> List[Dict[str, Any]]:
++def _due_media(con, force: bool = False) -> List[Dict[str, Any]]:
++    """force=True ignores the clock and treats every missing horizon as due. Sandbox / backfill only —
++    in production the horizon IS the measurement, so never force on a live account."""
+     rows = con.execute("SELECT media_id, posted_at FROM posts WHERE posted_at IS NOT NULL").fetchall()
+     have = {(r[0], r[1]) for r in con.execute("SELECT media_id, horizon FROM metric_snapshots").fetchall()}
+     now = datetime.now()
+@@ -46,7 +48,7 @@ def _due_media(con) -> List[Dict[str, Any]]:
+         for h, delta in HORIZONS.items():
+             if (media_id, h) in have:
+                 continue
+-            if now >= posted + delta:
++            if force or now >= posted + delta:
+                 due.append({"media_id": media_id, "horizon": h})
+     return due
+ 
+@@ -58,11 +60,11 @@ def _fetch_and_record(backend, media_id: str, horizon: str) -> Dict[str, Any]:
+     return values
+ 
+ 
+-def sweep() -> Dict[str, Any]:
++def sweep(force: bool = False) -> Dict[str, Any]:
+     creds = load_credentials()
+     backend = graph_api.get_backend(creds)
+     with connect() as con:
+-        due = _due_media(con)
++        due = _due_media(con, force=force)
+     done = []
+     for item in due:
+         try:
+@@ -81,6 +83,7 @@ def main() -> int:
+     ap.add_argument("--sweep", action="store_true")
+     ap.add_argument("--media-id")
+     ap.add_argument("--horizon", choices=list(HORIZONS))
++    ap.add_argument("--force", action="store_true", help="SANDBOX/BACKFILL ONLY: collect every missing horizon now, ignoring the clock")
+     args = ap.parse_args()
+     if args.media_id and args.horizon:
+         creds = load_credentials()
+@@ -88,7 +91,7 @@ def main() -> int:
+         values = _fetch_and_record(backend, args.media_id, args.horizon)
+         print(f"[collect_insights] {args.media_id}@{args.horizon}: {values}")
+         return 0
+-    result = sweep()
++    result = sweep(force=args.force)
+     ok = sum(1 for d in result["done"] if d["ok"])
+     print(f"[collect_insights] checked={result['checked']} recorded={ok} failed={result['checked'] - ok}")
+     return 0
+diff --git a/scripts/collect/peers.py b/scripts/collect/peers.py
+index 91047c5..890c5b2 100644
+--- a/scripts/collect/peers.py
++++ b/scripts/collect/peers.py
+@@ -19,6 +19,8 @@ from __future__ import annotations
+ 
+ import argparse
+ import json
++import os
++import re
+ import statistics
+ import sys
+ from pathlib import Path
+@@ -32,7 +34,7 @@ from publish import graph_api  # noqa: E402
+ from warehouse.db import connect  # noqa: E402
+ from warehouse.writers import record_peer_post  # noqa: E402
+ 
+-WATCHLIST_PATH = Path(__file__).resolve().parent.parent / "data" / "peer-accounts.json"
++WATCHLIST_PATH = Path(os.environ.get("GITA_PEER_WATCHLIST", Path(__file__).resolve().parent.parent / "data" / "peer-accounts.json"))
+ MAX_HASHTAGS_PER_WEEK = 30  # Graph API cap — do not raise without checking your quota
+ 
+ PATTERN_TEMPLATE = """Look at this Instagram Reel caption (spirituality/self-help niche). Extract structured
+@@ -59,18 +61,32 @@ def _account_baseline(con, username: str) -> float:
+     return statistics.median(vals) if vals else 0.0
+ 
+ 
++def _patterns_rule_based(caption: str) -> Dict[str, Any]:
++    """Deterministic baseline (no LLM): good enough for outlier pattern counts, and what the offline
++    harness exercises. The LLM version refines it when available."""
++    first = re.split(r"[\n.!?]", caption.strip(), 1)[0] if caption else ""
++    low = caption.lower()
++    hook_form = "question" if "?" in (caption.split("\n", 1)[0] if caption else "") else ("stat" if re.search(r"\b\d{2,}%?\b", first) else "statement")
++    cta = "save" if "save" in low else ("share" if ("share" in low or "send this" in low or "tag " in low) else ("comment" if "comment" in low else "none"))
++    return {"hookForm": hook_form, "hookWords": len(first.split()), "topic": None, "ctaType": cta,
++            "mentionsVerse": bool(re.search(r"\b(bg|gita)\s*\d+[.:]\d+", low)), "method": "rules"}
++
++
+ def extract_patterns(caption: str) -> Dict[str, Any]:
++    base = _patterns_rule_based(caption)
+     try:
+-        res = call_judge_json(PATTERN_TEMPLATE.format(caption=caption[:800]), tag="peer_pattern")
+-        return res if isinstance(res, dict) else {}
++        res = call_judge_json(PATTERN_TEMPLATE.format(caption=caption[:800]))
++        if isinstance(res, dict) and res.get("hookForm"):
++            return {**base, **res, "method": "llm"}
+     except Exception:  # noqa: BLE001 — advisory only
+-        return {}
++        pass
++    return base
+ 
+ 
+-def collect_account_posts(backend, username: str) -> int:
++def collect_account_posts(backend, username: str, ig_id: str = "me") -> int:
+     try:
+         resp = backend.business_discovery(
+-            "me", username,
++            ig_id, username,
+             "media.limit(20){id,caption,media_type,like_count,comments_count,timestamp}"
+         )
+     except Exception as e:  # noqa: BLE001
+@@ -79,9 +95,16 @@ def collect_account_posts(backend, username: str) -> int:
+     media = (((resp.get("business_discovery") or {}).get("media") or {}).get("data")) or []
+     n = 0
+     with connect() as con:
+-        baseline = _account_baseline(con, username)
+-    for m in media:
++        hist_rows = con.execute(
++            "SELECT like_count + comments_count FROM peer_posts WHERE username = ? ORDER BY ts DESC LIMIT 20", [username]).fetchall()
++    history = [r[0] for r in hist_rows if r[0] is not None]
++    batch = [(m.get("like_count", 0) or 0) + (m.get("comments_count", 0) or 0) for m in media]
++    for i, m in enumerate(media):
+         likes, comments = m.get("like_count", 0) or 0, m.get("comments_count", 0) or 0
++        # baseline = this account's median over history + the rest of this batch (excluding the post itself),
++        # so the very first sweep can already flag an outlier instead of waiting a day for "history"
++        others = history + [b for j, b in enumerate(batch) if j != i]
++        baseline = statistics.median(others) if others else 0.0
+         outlier = baseline > 0 and (likes + comments) > 3 * baseline
+         patterns = extract_patterns(m.get("caption", "")) if outlier else {}
+         record_peer_post(m["id"], username, m.get("caption", ""), m.get("media_type", ""),
+@@ -97,11 +120,11 @@ def sweep() -> Dict[str, Any]:
+         return {"accounts": 0, "posts": 0, "note": "peer-accounts.json watchlist is empty (HLD decision 6 pending)"}
+     creds = load_credentials()
+     backend = graph_api.get_backend(creds)
++    ig_id = (creds or {}).get("instagram_account_id", "stub-account")
+     total = 0
+     for acc in accounts:
+-        total += collect_account_posts(backend, acc["username"])
++        total += collect_account_posts(backend, acc["username"], ig_id)
+     hashtags = watchlist.get("hashtags", [])[:MAX_HASHTAGS_PER_WEEK]
+-    ig_id = (creds or {}).get("instagram_account_id", "stub-account")
+     for tag in hashtags:
+         try:
+             hid = backend.hashtag_search(ig_id, tag)
+diff --git a/scripts/collect/qa.py b/scripts/collect/qa.py
+index a24aff2..ec63902 100644
+--- a/scripts/collect/qa.py
++++ b/scripts/collect/qa.py
+@@ -15,6 +15,7 @@ from __future__ import annotations
+ 
+ import argparse
+ import json
++import re
+ import sys
+ from datetime import datetime
+ from pathlib import Path
+@@ -23,6 +24,15 @@ from typing import Any, Dict, List, Optional
+ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+ 
+ from output_paths import angle_dir, verse_dir  # noqa: E402
++from lock_verse_meaning import hazard_entry  # noqa: E402
++
++
++def _is_hazard(vid: Any) -> bool:
++    """hazard_entry() raises on a malformed id; a collector must survive partial/legacy artifacts."""
++    try:
++        return bool(hazard_entry(str(vid or "")))
++    except Exception:  # noqa: BLE001
++        return False
+ 
+ 
+ def _load(path: Path, default=None) -> Any:
+@@ -37,7 +47,10 @@ def _load(path: Path, default=None) -> Any:
+ def _run_id(chapter: int, verse: int) -> str:
+     vdir = verse_dir(chapter, verse)
+     state = _load(vdir / "pipeline-state.json", default={})
+-    ts = ((state.get("steps") or {}).get("tracker_commit") or {}).get("at") or datetime.now().isoformat()
++    steps = state.get("steps") or {}
++    # pipeline_start is written by the fetch node on every run (explicit-verse runs never commit the tracker),
++    # so it is the stable per-run key; re-collecting the same run must not create a second run_id.
++    ts = (steps.get("pipeline_start") or {}).get("at") or (steps.get("tracker_commit") or {}).get("at") or datetime.now().isoformat()
+     return f"{chapter}.{verse}@{ts}"
+ 
+ 
+@@ -48,7 +61,7 @@ def events_for_verse(chapter: int, verse: int) -> List[Dict[str, Any]]:
+ 
+     for v in tv.get("variants", []):
+         feats = {"angle": v.get("angle"), "tone": v.get("hookStrategy"), "hookType": v.get("hookType"),
+-                 "verseMode": v.get("verseMode"), "hazard": bool(v.get("_hazard", False))}
++                 "verseMode": v.get("verseMode"), "hazard": _is_hazard(v.get("verseId") or tv.get("verse"))}
+         screen = v.get("screen") or {}
+         for issue in screen.get("issues", []):
+             kind = "lint" if issue.startswith("lint:") else "entailment"
+@@ -79,6 +92,41 @@ def events_for_verse(chapter: int, verse: int) -> List[Dict[str, Any]]:
+             events.append({"variantId": v["id"], "stage": "repair", "outcome": f"round_{v['repairRound']}",
+                            "criterion": None, "quote": "", "features": feats})
+ 
++    # Repair feedback files are the ONLY surviving trace of a vetoed first draft: the repaired variant
++    # overwrites the vetoed one in text-variants.json (same id), taking its low judge scores with it.
++    # Without this block the inner loop would only ever see drafts that passed — i.e. nothing to learn.
++    tone_by_id = {v["id"]: v.get("hookStrategy") for v in tv.get("variants", [])}
++    angle_by_id = {v["id"]: v.get("angle") for v in tv.get("variants", [])}
++    hooktype_by_id = {v["id"]: v.get("hookType") for v in tv.get("variants", [])}
++    vmode = (tv.get("verseMode") or "teaching")
++    hz = _is_hazard(tv.get("verse"))
++    for fb_path in sorted(vdir.glob("repair-feedback-*.json")):
++        label = fb_path.stem.replace("repair-feedback-", "")
++        fb = _load(fb_path, default={}) or {}
++        for vid, notes in fb.items():
++            feats = {"angle": angle_by_id.get(vid), "tone": tone_by_id.get(vid), "hookType": hooktype_by_id.get(vid),
++                     "verseMode": vmode, "hazard": hz, "repairLabel": label}
++            for note in notes or []:
++                m = re.match(r"judge (\w+) scored (\d)/4 because of: \"(.*)\"$", note)
++                if m:
++                    events.append({"variantId": vid, "stage": "judge", "outcome": "veto", "criterion": m.group(1),
++                                   "quote": m.group(3)[:300], "features": {**feats, "score": int(m.group(2))}})
++                    continue
++                m = re.match(r"red team \(accepted\): reads as '(.*)' at \"(.*)\"$", note)
++                if m:
++                    events.append({"variantId": vid, "stage": "red_team", "outcome": "accepted_hit", "criterion": m.group(1),
++                                   "quote": m.group(2)[:300], "features": feats})
++                    continue
++                if note.startswith("lint:") or note.startswith("screen: lint:"):
++                    events.append({"variantId": vid, "stage": "lint", "outcome": "repair", "criterion": None,
++                                   "quote": note.split("lint:", 1)[1].strip()[:300], "features": feats})
++                elif note.startswith("screen:") or note.startswith("qa:"):
++                    events.append({"variantId": vid, "stage": "entailment" if "entail" in note.lower() or "CONTRADICTED" in note or "NEUTRAL" in note else "qa_content",
++                                   "outcome": "repair", "criterion": None, "quote": note[:300], "features": feats})
++            if notes:
++                events.append({"variantId": vid, "stage": "repair", "outcome": f"round:{label}", "criterion": None,
++                               "quote": "", "features": feats})
++
+     qa_report = _load(vdir / "qa-report.json", default={"angles": {}})
+     for angle, d in qa_report.get("angles", {}).items():
+         for issue in d.get("issues", []):
+diff --git a/scripts/flow/pipeline.py b/scripts/flow/pipeline.py
+index 1116b7d..2417b4a 100644
+--- a/scripts/flow/pipeline.py
++++ b/scripts/flow/pipeline.py
+@@ -197,7 +197,15 @@ async def research(ctx: RunContext) -> Dict[str, Any]:
+ 
+ # ── strategy (three scripts that rewrite the same pointer file: serial; Phase-2 debt) ───────────────────
+ 
+-@flow.node("strategy", deps=["research"])
++def _playbook_hash() -> Optional[str]:
++    try:
++        from playbook import current_hash
++        return current_hash()
++    except Exception:  # noqa: BLE001
++        return None
++
++
++@flow.node("strategy", deps=["research"], key=lambda c: _playbook_hash())   # new Playbook version → re-run
+ async def strategy(ctx: RunContext) -> Dict[str, Any]:
+     await _script(ctx, "select_daily_strategy.py")
+     await _script(ctx, "classify_reel_structure.py", "--ab-test")
+@@ -211,17 +219,20 @@ async def strategy(ctx: RunContext) -> Dict[str, Any]:
+     base = ctx.load_base()
+     synced = 0
+     if latest.get("_id") == base.get("_id"):
+-        for k in ("activeStrategy", "preferredHookTypes", "activeVisualNote", "reelFlow", "reelStructure"):
++        for k in ("activeStrategy", "preferredHookTypes", "activeVisualNote", "reelFlow", "reelStructure",
++                  "toneAssignments", "armAssignments", "playbookVersion", "playbookHash"):
+             if k in latest:
+                 base[k] = latest[k]
+                 synced += 1
+         save_base(ctx.chapter, ctx.verse, base)
+-    return {"synced_fields": synced}
++    arms = base.get("armAssignments") or {}
++    return {"synced_fields": synced, "tones": ",".join(base.get("toneAssignments") or [base.get("activeStrategy", "")]),
++            "arms": ",".join(f"{f}={v.get('arm')}" for f, v in arms.items()) or "-", "playbook": base.get("playbookVersion") or "-"}
+ 
+ 
+ # ── generate + the ONE repair helper ───────────────────────────────────────────────────────────────────
+ 
+-@flow.node("generate", deps=["strategy"], outputs=lambda c: [c.tv_path], key=lambda c: (c.full_mode, c.include_created))
++@flow.node("generate", deps=["strategy"], outputs=lambda c: [c.tv_path], key=lambda c: (c.full_mode, c.include_created, _playbook_hash()))
+ async def generate(ctx: RunContext) -> Dict[str, Any]:
+     from generate_text_variants import generate_text_variants, save_text_variants
+     base = ctx.load_base()
+@@ -673,9 +684,12 @@ async def visual_editor(ctx: RunContext) -> Dict[str, Any]:
+             "violations": sum(r.get("violations", 0) for r in out)}
+ 
+ 
+-@flow.node("captions", deps=["qa_content"], policy=Policy.ADVISORY)
++@flow.node("captions", deps=["image_prompts"], policy=Policy.ADVISORY)
+ async def captions(ctx: RunContext) -> Dict[str, Any]:
+-    # only needs certified text → runs alongside the visual branch instead of after it
++    # Needs only certified text, but is sequenced AFTER image_prompts on purpose: both write into the
++    # angle's gita_verse.json (captions → `instagram` block; image_prompts → `_visualStyle`/`_krishnaTradition`
++    # and arm-driven style), and two concurrent read-modify-writes of one file lose one of them — which
++    # showed up as "no instagram.caption" at publish time in the loop verification. Cost: ~0.3 s.
+     await _script(ctx, "generate_instagram_caption.py", "--chapter", ctx.chapter, "--verse", ctx.verse, "--json")
+     return {"written": "instagram-captions.md"}
+ 
+@@ -811,6 +825,7 @@ async def publish(ctx: RunContext) -> Dict[str, Any]:
+     if not ctx.publish:
+         return {"skipped": "--publish not set"}
+     from publish.instagram import PublishHeld, publish_angle
++    from publish.manifest import ManifestError
+     angles = _angles_in_rank_order(ctx)
+     slots = ctx.publish_slots or ["06:00"]
+     results: Dict[str, Any] = {}
+@@ -825,7 +840,8 @@ async def publish(ctx: RunContext) -> Dict[str, Any]:
+             results[a] = {"status": "posted" if manifest.get("mediaId") else "queued", "mediaId": manifest.get("mediaId"), "slot": slot}
+             print(f"  {'PASS' if manifest.get('mediaId') else '...'}  publish {a}: "
+                  f"{'posted ' + str(manifest.get('mediaId')) if manifest.get('mediaId') else 'queued for ' + slot}")
+-        except PublishHeld as e:
++        except (PublishHeld, ManifestError) as e:
++            # a manifest that cannot be built is a hold for THIS angle, never a crash that skips the other angle
+             held.append(a)
+             results[a] = {"status": "held", "reason": str(e), "slot": slot}
+             print(f"  WARN  publish {a}: HELD ({e})")
+diff --git a/scripts/generate_image_prompts.py b/scripts/generate_image_prompts.py
+index 54f019c..92f5037 100644
+--- a/scripts/generate_image_prompts.py
++++ b/scripts/generate_image_prompts.py
+@@ -996,6 +996,10 @@ def generate_prompts(props, dynamic_visuals=None, angle_slug: str | None = None)
+     # Rotate visual style daily for variety
+     day_seed = int(date.today().strftime('%Y%m%d'))  # deterministic (str hash is salted per process)
+     style_name, style_text = _select_visual_style(day_seed)
++    # L1 arm (HLD §4.5): when select_daily_strategy assigned a visual_style arm, it wins over the rotation.
++    _arm = ((props.get("armAssignments") or {}).get("visual_style") or {}).get("arm")
++    if _arm in VISUAL_STYLES:
++        style_name, style_text = _arm, VISUAL_STYLES[_arm]
+     speaker_desc = _get_speaker_desc(speaker, chapter, day_seed)
+ 
+     def _style_block(is_modern=False):
+@@ -1483,7 +1487,8 @@ def main():
+         # analysis could ever attribute a reel's performance to its visual style. Record them on the
+         # angle JSON (same object the post manifest reads) so they survive into post-manifest.json.
+         if version_id is not None and (today_dir / version_id / "gita_verse.json").exists():
+-            props["_visualStyle"] = style_name
++            _arm = ((props.get("armAssignments") or {}).get("visual_style") or {}).get("arm")
++            props["_visualStyle"] = _arm if _arm in VISUAL_STYLES else style_name
+             props["_krishnaTradition"] = tradition.get("label", tradition) if isinstance(tradition, dict) else tradition
+             with open(today_dir / version_id / "gita_verse.json", "w") as f:
+                 json.dump(props, f, ensure_ascii=False, indent=2)
+diff --git a/scripts/generate_instagram_caption.py b/scripts/generate_instagram_caption.py
+index eb18835..d93ee30 100644
+--- a/scripts/generate_instagram_caption.py
++++ b/scripts/generate_instagram_caption.py
+@@ -389,12 +389,13 @@ def generate_caption(verse_data: dict, version: int, day_seed: int) -> dict:
+     reel_structure = verse_data.get("reelStructure", "")
+ 
+     hashtags = select_hashtags(yoga_path, theme, day_seed)
+-    cta = select_cta(day_seed, version, yoga_path, strategy, reel_structure)
+-    # FIX (HLD manifest integration): _cta_intent's result (save|comment|share) was computed inside
+-    # select_cta only to pick which pool to draw from, then discarded — the post manifest needs the
+-    # INTENT (a small, learnable arm), not just the rendered CTA sentence. Recomputed here (pure
+-    # function of the same three inputs, so it's guaranteed consistent with the CTA actually chosen).
+-    cta_intent = _cta_intent(yoga_path, strategy, reel_structure)
++    # CTA intent (save|comment|share) is a learnable arm (HLD L1). Priority: the arm assigned by
++    # select_daily_strategy for this verse, else the verse-type rule. The sentence is then drawn from
++    # that intent's pool with the same seeded RNG select_cta() uses, so behaviour without an arm is
++    # byte-identical to before.
++    _arm = ((verse_data.get("armAssignments") or {}).get("cta_intent") or {}).get("arm")
++    cta_intent = _arm if _arm in ("save", "comment", "share") else _cta_intent(yoga_path, strategy, reel_structure)
++    cta = random.Random(day_seed + version).choice({"save": CTAS_SAVE, "comment": CTAS_COMMENT, "share": CTAS_SHARE}[cta_intent])
+     pinned_comment = select_pinned_comment(day_seed)
+     pinned_strategic = select_pinned_comment_strategic(hook, day_seed, version, str(chapter), str(verse))
+     poll_story = generate_poll_story(verse_data, version)
+@@ -413,6 +414,10 @@ def generate_caption(verse_data: dict, version: int, day_seed: int) -> dict:
+     alt = vref.get("altNumbering") or {}
+     if alt.get("display"):
+         unit_label = alt["display"]
++    # Brand rule "no hyphens or dashes, anywhere" is enforced on captions by pre_post_check; multi-verse
++    # unit labels arrive as "2.62–63" (en dash) from verse-units.json and failed render QA on BG 2.62
++    # during the loop verification. Spell the range out instead.
++    unit_label = unit_label.replace("\u2013", " to ").replace("\u2014", " to ").replace("-", " to ")
+     lines = []
+     lines.append(hook)
+     lines.append("")
+diff --git a/scripts/generate_text_variants.py b/scripts/generate_text_variants.py
+index 595200e..4add63c 100644
+--- a/scripts/generate_text_variants.py
++++ b/scripts/generate_text_variants.py
+@@ -173,6 +173,27 @@ def estimate_duration(variant: Dict[str, Any]) -> int:
+ 
+ 
+ _GLOSSARY_CACHE: Dict[str, Any] = {}
++_PLAYBOOK_CACHE: Dict[str, Any] = {}
++
++
++def _learning_blocks(verse_data: Dict[str, Any], angle: str) -> str:
++    """guidance_block (L3) + exemplar_block (L4) from the Playbook. Empty strings when there is no
++    Playbook yet or nothing learned — the prompt is then byte-identical to the pre-learning prompt."""
++    if os.environ.get("GITA_DISABLE_LEARNING_BLOCKS") == "1":
++        return ""
++    try:
++        if "pb" not in _PLAYBOOK_CACHE:
++            from playbook import load as _load_pb
++            _PLAYBOOK_CACHE["pb"] = _load_pb()
++        pb = _PLAYBOOK_CACHE["pb"]
++        from learn.qa_guidance import guidance_block
++        from learn.exemplars import exemplar_block
++        out = guidance_block(pb)
++        out += exemplar_block(pb, angle, verse_data.get("_id", ""))
++        return ("\n" + out) if out else ""
++    except Exception as e:  # noqa: BLE001 — learning context is optional; generation must never fail because of it
++        print(f"      [WARN] learning blocks unavailable: {e}")
++        return ""
+ 
+ 
+ def _glossary_block() -> str:
+@@ -201,10 +222,15 @@ def create_variant(
+     variant_index: int,
+     research_notes: str = "",
+     feedback: List[str] = None,
++    slot_index: int = None,
+ ) -> Dict[str, Any]:
+     """
+     Generate a single text variant for given angle.
+ 
++    slot_index: position of this job across ALL variants of the run (0..n-1). Used for per-variant
++    tone assignment (toneAssignments[slot_index]); variant_index is per-angle and is 0 for every angle
++    in the default distribution, which is why it cannot be used for that.
++
+     Returns variant dict, or a dict with "generationFailed": True (callers drop it).
+     """
+     verse_id = verse_data.get("_id", "")
+@@ -229,7 +255,12 @@ def create_variant(
+     hook_type_key, hook_type_def = get_hook_type_for_angle(verse_data, angle, variant_index)
+     hook_type_block = get_hook_type_prompt_block(hook_type_key)
+ 
+-    active_strategy = verse_data.get("activeStrategy", DEFAULT_STRATEGY)
++    # Tone per VARIANT (L1 via select_daily_strategy → toneAssignments; audit B9). Falls back to the
++    # day-level activeStrategy when no per-variant assignment exists (legacy / standalone runs).
++    tone_assignments = verse_data.get("toneAssignments") or []
++    _slot = slot_index if slot_index is not None else variant_index
++    active_strategy = (tone_assignments[_slot % len(tone_assignments)] if tone_assignments
++                       else verse_data.get("activeStrategy", DEFAULT_STRATEGY))
+     strategy_info = STRATEGY_PROMPTS.get(active_strategy, STRATEGY_PROMPTS[DEFAULT_STRATEGY])
+     strategy_block = strategy_info["tone_instruction"]
+ 
+@@ -259,6 +290,10 @@ traceable to the anchor meaning above.
+ Fix these specifically. Stay strictly inside the locked meaning and the literal translation. Do not repeat the rejected framing.
+ """
+     research_block = feedback_block
++    # Cross-run learning (HLD §4.4): what recently FAILED on this account (L3) and what recently WON (L4).
++    # Both are style/warning context only; every output still goes through lint → entailment → Judge →
++    # Red Team for THIS verse, so neither block can carry a claim past the gates.
++    research_block += _learning_blocks(verse_data, angle)
+     if research_notes:
+         research_block += f"\n**RESEARCH NOTES (context, do not quote commentators by name unless quoting verbatim):**\n{research_notes[:3500]}\n"
+ 
+@@ -555,7 +590,7 @@ def generate_text_variants(
+             loop = asyncio.get_event_loop()
+             fb = feedback.get(normalize_angle(angle_name)) or feedback.get(angle_name)
+             variant = await loop.run_in_executor(
+-                None, create_variant, verse_data, angle_name, approach, variant_index, research_notes, fb
++                None, create_variant, verse_data, angle_name, approach, variant_index, research_notes, fb, job_index
+             )
+             if fb and not variant.get("generationFailed"):
+                 variant["repairFeedback"] = fb
+diff --git a/scripts/learn/__init__.py b/scripts/learn/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/scripts/learn/arms.py b/scripts/learn/arms.py
+new file mode 100644
+index 0000000..69ad01a
+--- /dev/null
++++ b/scripts/learn/arms.py
+@@ -0,0 +1,156 @@
++#!/usr/bin/env python3
++"""
++L1 — arm selection (HLD §4.5). Independent Thompson samplers, one per factor, Normal posteriors over
++reward_72h, multiplied by admissibility (1 − veto/repair rate from our own QA) at decision time.
++
++Three functions:
++  update_posteriors(pb, rewards)        conjugate Normal update from post_rewards rows (known σ²=1
++                                        after z-scoring). Bounded: |Δmu| ≤ playbook.MAX_STEP per call.
++  update_admissibility(pb, con)         per factor/arm/verse_mode from qa_events: a variant "failed" if
++                                        it was vetoed (judge < threshold or red-team accepted hit) or
++                                        needed a repair round. > 30% over the last 20 uses → 0 (suspended).
++  choose(pb, factor, verse_mode, rng, exclude)  → (arm, propensity). Propensity is estimated by Monte
++                                        Carlo (how often this arm wins the draw), so effects can be
++                                        estimated later with inverse-propensity weighting.
++
++The model never sees any of this: `strategy` turns the chosen arm into the same prompt blocks that
++exist today.
++"""
++from __future__ import annotations
++
++import json
++import random
++import sys
++from pathlib import Path
++from typing import Any, Dict, List, Optional, Tuple
++
++sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
++
++from playbook import FACTORS, MAX_STEP, PRIOR  # noqa: E402
++
++OBS_VAR = 1.0            # reward is z-scored → unit observation variance is the right scale
++SUSPEND_ABOVE = 0.30     # veto/repair rate over the last WINDOW uses that suspends an arm for a verse mode
++WINDOW = 20
++MIN_USES_TO_SUSPEND = 10 # below this, a bad rate is a soft penalty (admissibility = 1 - rate), not a hard suspension —
++                         # one bad run (7 drafts) must not switch an arm off for a whole verse mode
++MC_DRAWS = 400
++
++# qa_events features → factor. hook_family isn't on qa_events (they carry hookType); map here.
++_HOOK_FAMILY = {
++    "open_question": "question", "cliffhanger": "question",
++    "pattern_interrupt": "pattern", "counterintuitive": "pattern", "what_if_reframe": "pattern",
++    "micro_scenario": "scenario", "emotional_timestamp": "scenario", "confession": "scenario",
++    "nobody_talks": "authority", "statistical_anchor": "authority", "direct_address": "authority",
++    "paradox": "paradox",
++}
++
++
++def update_posteriors(pb: Dict[str, Any], rewards: List[Dict[str, Any]], already_seen: Optional[set] = None) -> List[str]:
++    """Fold each admissible reward row into the posterior of every arm the post used. Returns the
++    media_ids consumed (the caller persists them as 'seen' so a row is never counted twice)."""
++    seen = set(already_seen or ())
++    consumed = []
++    for row in rewards:
++        if row["media_id"] in seen or not row.get("admissible", True):
++            continue
++        r = float(row["reward"])
++        feats = row.get("features", {})
++        for factor, arms in FACTORS.items():
++            arm = feats.get(factor)
++            if arm not in arms:
++                continue
++            post = pb["arms"][factor][arm]
++            mu0, var0, n = float(post["mu"]), float(post["var"]), int(post["n"])
++            # conjugate Normal-Normal update with known observation variance
++            prec = 1.0 / var0 + 1.0 / OBS_VAR
++            mu1 = (mu0 / var0 + r / OBS_VAR) / prec
++            mu1 = max(mu0 - MAX_STEP, min(mu0 + MAX_STEP, mu1))      # bounded Class-0 step
++            post.update({"mu": round(mu1, 5), "var": round(1.0 / prec, 5), "n": n + 1})
++        consumed.append(row["media_id"])
++    return consumed
++
++
++def update_admissibility(pb: Dict[str, Any], con) -> List[Dict[str, Any]]:
++    """Recompute admissibility per (factor, arm, verse_mode) from the last WINDOW uses in qa_events.
++    A 'use' is one judged variant; a 'failure' is a veto-grade judge score, an accepted red-team hit,
++    or a repair round. Returns the rows (caller persists to arm_admissibility)."""
++    rows = con.execute("""
++        SELECT run_id, variant_id, stage, outcome, criterion, features FROM qa_events
++        WHERE stage IN ('judge', 'red_team', 'repair')
++    """).fetchall()
++    per_variant: Dict[Tuple[str, str], Dict[str, Any]] = {}
++    for run_id, vid, stage, outcome, criterion, feats in rows:
++        f = json.loads(feats) if isinstance(feats, str) else (feats or {})
++        key = (run_id, vid)
++        rec = per_variant.setdefault(key, {"tone": f.get("tone"), "hook_family": _HOOK_FAMILY.get(f.get("hookType")),
++                                           "verse_mode": f.get("verseMode") or "teaching", "failed": False, "run_id": run_id})
++        if stage == "judge" and (outcome == "veto" or (outcome == "score" and f.get("score") is not None and int(f["score"]) < 3)):
++            rec["failed"] = True
++        if stage == "red_team" and outcome == "accepted_hit":
++            rec["failed"] = True
++        if stage == "repair":
++            rec["failed"] = True
++    # last WINDOW uses per (factor, arm, mode), ordered by run_id (which embeds the timestamp)
++    buckets: Dict[Tuple[str, str, str], List[bool]] = {}
++    for (run_id, _), rec in sorted(per_variant.items(), key=lambda kv: kv[0][0]):
++        for factor in ("tone", "hook_family"):
++            arm = rec.get(factor)
++            if arm not in FACTORS.get(factor, []):
++                continue
++            buckets.setdefault((factor, arm, rec["verse_mode"]), []).append(rec["failed"])
++    out = []
++    for (factor, arm, mode), fails in buckets.items():
++        recent = fails[-WINDOW:]
++        uses, failures = len(recent), sum(1 for x in recent if x)
++        rate = failures / uses if uses else 0.0
++        if rate > SUSPEND_ABOVE and uses >= MIN_USES_TO_SUSPEND:
++            adm = 0.0                                   # suspended for this verse mode
++        else:
++            adm = round(max(0.05, 1.0 - rate), 4)       # soft penalty; never exactly 0 without enough evidence
++        pb["arms"][factor][arm].setdefault("admissibility", {})[mode] = adm
++        out.append({"factor": factor, "arm": arm, "verse_mode": mode, "uses": uses, "failures": failures, "admissibility": adm})
++    return out
++
++
++def _value_draw(post: Dict[str, Any], verse_mode: str, rng: random.Random) -> float:
++    theta = rng.gauss(float(post["mu"]), float(post["var"]) ** 0.5)
++    adm = float((post.get("admissibility") or {}).get(verse_mode, 1.0))
++    return theta * adm if adm > 0 else float("-inf")
++
++
++def choose(pb: Dict[str, Any], factor: str, verse_mode: str = "teaching", rng: Optional[random.Random] = None,
++           exclude: Tuple[str, ...] = ()) -> Tuple[str, float]:
++    """Thompson draw over the factor's arms. Hard bounds are the CALLER's job (pass `exclude`);
++    suspended arms (admissibility 0) are skipped. Returns (arm, propensity)."""
++    rng = rng or random.Random()
++    arms = {a: p for a, p in pb["arms"][factor].items() if a not in exclude}
++    live = {a: p for a, p in arms.items() if float((p.get("admissibility") or {}).get(verse_mode, 1.0)) > 0}
++    if not live:                          # everything suspended → fall back to the prior-best, unsuspended set
++        live = arms or dict(pb["arms"][factor])
++    names = list(live)
++    wins = {a: 0 for a in names}
++    chosen = None
++    for i in range(MC_DRAWS):
++        best = max(names, key=lambda a: _value_draw(live[a], verse_mode, rng))
++        wins[best] += 1
++        if i == 0:
++            chosen = best
++    propensity = wins[chosen] / MC_DRAWS
++    return chosen, round(propensity, 3)
++
++
++def assign_per_variant(pb: Dict[str, Any], factor: str, k: int, verse_mode: str, rng: random.Random,
++                       exclude: Tuple[str, ...] = ()) -> List[Tuple[str, float]]:
++    """k independent Thompson draws (one per variant slot) — gives within-verse contrast (audit B9)
++    while still favouring the better arm. Guarantees ≥ 2 distinct arms when ≥ 2 are live and k ≥ 3."""
++    draws = [choose(pb, factor, verse_mode, rng, exclude) for _ in range(k)]
++    live = [a for a, p in pb["arms"][factor].items() if a not in exclude and float((p.get("admissibility") or {}).get(verse_mode, 1.0)) > 0]
++    if k >= 3 and len(live) >= 2 and len({a for a, _ in draws}) == 1:
++        alt = next(a for a in live if a != draws[0][0])
++        draws[-1] = (alt, round(1.0 / len(live), 3))
++    return draws
++
++
++def summary(pb: Dict[str, Any]) -> Dict[str, Any]:
++    return {f: {a: {"mu": round(v["mu"], 3), "sd": round(float(v["var"]) ** 0.5, 3), "n": v["n"],
++                    "admissibility": v.get("admissibility", {})} for a, v in arms.items()} for f, arms in pb["arms"].items()}
+diff --git a/scripts/learn/exemplars.py b/scripts/learn/exemplars.py
+new file mode 100644
+index 0000000..337ec6f
+--- /dev/null
++++ b/scripts/learn/exemplars.py
+@@ -0,0 +1,71 @@
++#!/usr/bin/env python3
++"""
++L4 — exemplar memory (HLD §4.5): learn from what WON, not only from what failed.
++
++Bank = posted, certified variants with their reward, kept in the Playbook (`generation.exemplarBank`,
++capped). Retrieval at generation time: top-k by reward, same angle, DIFFERENT verse. The writer sees
++them as style references with an explicit "never reuse wording or claims" instruction; every output
++still goes through lint → entailment → Judge → Red Team for the verse being written, so an exemplar
++cannot carry a claim across verses.
++
++Phase 0/1 retrieval is a filter (angle) + sort (reward). Embedding similarity can replace `retrieve`
++later without changing the prompt contract.
++"""
++from __future__ import annotations
++
++import json
++import sys
++from pathlib import Path
++from typing import Any, Dict, List
++
++sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
++
++BANK_CAP = 60
++
++
++def rebuild_bank(con, min_reward_pct: float = 0.9) -> List[Dict[str, Any]]:
++    rows = con.execute("""
++        SELECT r.media_id, r.reward, r.features FROM post_rewards r WHERE r.admissible = TRUE ORDER BY r.reward DESC
++    """).fetchall()
++    items = []
++    for media_id, reward, feats in rows:
++        f = json.loads(feats) if isinstance(feats, str) else (feats or {})
++        if not f.get("hook_text"):
++            continue
++        items.append({"mediaId": media_id, "reward": float(reward), "angle": f.get("angle"), "verse": f.get("verse"),
++                      "hookText": f.get("hook_text"), "tone": f.get("tone"), "hookFamily": f.get("hook_family")})
++    if not items:
++        return []
++    # top decile by reward, but never fewer than 3 per angle while the bank is young
++    cut = max(1, int(len(items) * (1 - min_reward_pct)))
++    top = items[:cut]
++    by_angle: Dict[str, int] = {}
++    for it in items:
++        if it in top:
++            continue
++        if by_angle.get(it["angle"], 0) < 3:
++            top.append(it)
++        by_angle[it["angle"]] = by_angle.get(it["angle"], 0) + 1
++    return top[:BANK_CAP]
++
++
++def retrieve(pb: Dict[str, Any], angle: str, verse_id: str, k: int = None) -> List[Dict[str, Any]]:
++    cfg = (pb.get("generation") or {}).get("exemplars") or {}
++    if not cfg.get("enabled", True):
++        return []
++    k = k or int(cfg.get("k", 3))
++    bank = (pb.get("generation") or {}).get("exemplarBank") or []
++    same = [e for e in bank if e.get("verse") != verse_id and (not cfg.get("sameAngle", True) or e.get("angle") == angle)]
++    same.sort(key=lambda e: -float(e.get("reward", 0)))
++    return same[:k]
++
++
++def exemplar_block(pb: Dict[str, Any], angle: str, verse_id: str) -> str:
++    ex = retrieve(pb, angle, verse_id)
++    if not ex:
++        return ""
++    lines = ["**STYLE REFERENCES (top-performing past reels on this account, other verses, same angle — match the",
++             "energy and specificity; NEVER reuse wording, never reuse a claim; this verse has its own anchor):**"]
++    for e in ex:
++        lines.append(f'  - hook: "{e["hookText"]}"   ({e.get("angle")}, {e.get("verse")})')
++    return "\n".join(lines) + "\n"
+diff --git a/scripts/learn/insight.py b/scripts/learn/insight.py
+new file mode 100644
+index 0000000..02a72d6
+--- /dev/null
++++ b/scripts/learn/insight.py
+@@ -0,0 +1,143 @@
++#!/usr/bin/env python3
++"""
++Insight report (HLD §4.6) — FACTS layer. Deterministic SQL → markdown + JSON, plus templated
++hypotheses that each carry the id of the query that produced them. The LLM "analyst" narrative
++(Phase 2) may only cite these query ids; until then the facts stand on their own.
++
++Hypotheses are INFORMATIONAL: they are written to the Playbook's `hypotheses` list and to the report
++for the owner. Nothing here changes an arm, a prompt or a gate — a hypothesis becomes a change only
++through the Class-0/1 paths (L1 posteriors / challenger pipeline).
++"""
++from __future__ import annotations
++
++import json
++import sys
++from datetime import date
++from pathlib import Path
++from typing import Any, Dict, List
++
++sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
++
++PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
++REPORTS_DIR = Path(__import__("os").environ.get("GITA_REPORTS_DIR", PROJECT_ROOT / "reports"))
++
++QUERIES = {
++    "Q1_reward_by_tone": """
++        SELECT json_extract_string(features, '$.tone') AS arm, COUNT(*) AS n, ROUND(AVG(reward), 3) AS mean_reward,
++               ROUND(STDDEV_SAMP(reward), 3) AS sd FROM post_rewards GROUP BY 1 ORDER BY mean_reward DESC""",
++    "Q2_reward_by_hook_family": """
++        SELECT json_extract_string(features, '$.hook_family') AS arm, COUNT(*) AS n, ROUND(AVG(reward), 3) AS mean_reward,
++               ROUND(STDDEV_SAMP(reward), 3) AS sd FROM post_rewards GROUP BY 1 ORDER BY mean_reward DESC""",
++    "Q3_reward_by_cta": """
++        SELECT json_extract_string(features, '$.cta_intent') AS arm, COUNT(*) AS n, ROUND(AVG(reward), 3) AS mean_reward
++        FROM post_rewards GROUP BY 1 ORDER BY mean_reward DESC""",
++    "Q4_reward_by_visual_style": """
++        SELECT json_extract_string(features, '$.visual_style') AS arm, COUNT(*) AS n, ROUND(AVG(reward), 3) AS mean_reward
++        FROM post_rewards GROUP BY 1 ORDER BY mean_reward DESC""",
++    "Q5_qa_failures_by_tone": """
++        SELECT json_extract_string(features, '$.tone') AS tone, stage, outcome, COUNT(*) AS n FROM qa_events
++        WHERE (stage = 'judge' AND (outcome = 'veto' OR CAST(json_extract(features, '$.score') AS INTEGER) < 3))
++           OR (stage = 'red_team' AND outcome = 'accepted_hit') OR stage = 'repair'
++        GROUP BY 1, 2, 3 ORDER BY n DESC""",
++    "Q6_pairs": """
++        SELECT p.pair_id, p.media_a, p.media_b, ra.reward AS reward_a, rb.reward AS reward_b
++        FROM pairs p LEFT JOIN post_rewards ra ON ra.media_id = p.media_a LEFT JOIN post_rewards rb ON rb.media_id = p.media_b""",
++    "Q7_trust": """
++        SELECT label, COUNT(*) AS n FROM comments GROUP BY 1 ORDER BY n DESC""",
++    "Q8_peer_outliers": """
++        SELECT username, COUNT(*) AS posts, SUM(CASE WHEN outlier THEN 1 ELSE 0 END) AS outliers FROM peer_posts GROUP BY 1""",
++    "Q9_peer_patterns": """
++        SELECT json_extract_string(extracted_patterns, '$.hookForm') AS hook_form, COUNT(*) AS n
++        FROM peer_posts WHERE outlier GROUP BY 1 ORDER BY n DESC""",
++    "Q10_admissibility": """
++        SELECT factor, arm, verse_mode, uses, failures, admissibility FROM arm_admissibility ORDER BY factor, arm""",
++}
++
++
++def run_facts(con) -> Dict[str, Any]:
++    facts: Dict[str, Any] = {}
++    for qid, sql in QUERIES.items():
++        try:
++            cur = con.execute(sql)
++            cols = [d[0] for d in cur.description]
++            facts[qid] = {"columns": cols, "rows": [list(r) for r in cur.fetchall()]}
++        except Exception as e:  # noqa: BLE001 — a missing table on a young warehouse is not an error
++            facts[qid] = {"columns": [], "rows": [], "error": str(e)}
++    return facts
++
++
++def hypotheses(facts: Dict[str, Any]) -> List[Dict[str, Any]]:
++    """Templated, evidence-linked. Every item cites the query id that produced it (HLD §4.6 contract)."""
++    out: List[Dict[str, Any]] = []
++    for qid, factor in (("Q1_reward_by_tone", "tone"), ("Q2_reward_by_hook_family", "hook_family"),
++                        ("Q3_reward_by_cta", "cta_intent"), ("Q4_reward_by_visual_style", "visual_style")):
++        rows = [r for r in facts.get(qid, {}).get("rows", []) if r[0] is not None and r[1] >= 3]
++        if len(rows) >= 2:
++            best, second = rows[0], rows[1]
++            out.append({"claim": f"{factor}={best[0]} leads {factor}={second[0]} on mean reward ({best[2]} vs {second[2]})",
++                        "evidence_query_id": qid, "effect": round(float(best[2]) - float(second[2]), 3),
++                        "n": int(best[1]) + int(second[1]), "change_class": 0,
++                        "note": "posteriors already absorb this via L1; listed so the owner can see what the bandit sees",
++                        "confidence": "low" if int(best[1]) < 30 else "medium"})
++    q5 = facts.get("Q5_qa_failures_by_tone", {}).get("rows", [])
++    if q5:
++        tone, stage, outcome, n = q5[0]
++        out.append({"claim": f"most QA failures recently come from tone={tone} ({stage}/{outcome}, n={n})",
++                    "evidence_query_id": "Q5_qa_failures_by_tone", "effect": None, "n": int(n), "change_class": 1,
++                    "note": "feeds L3 writerGuidance and L1 admissibility", "confidence": "medium" if n >= 5 else "low"})
++    q9 = facts.get("Q9_peer_patterns", {}).get("rows", [])
++    if q9 and q9[0][0]:
++        total = sum(int(r[1]) for r in q9)
++        out.append({"claim": f"{q9[0][1]} of {total} peer outlier posts use hookForm={q9[0][0]}",
++                    "evidence_query_id": "Q9_peer_patterns", "effect": None, "n": total, "change_class": 1,
++                    "note": "candidate experiment on hook_family; NOT applied automatically (similar content → hypothesis only)",
++                    "confidence": "low"})
++    q7 = facts.get("Q7_trust", {}).get("rows", [])
++    bad = sum(int(n) for lbl, n in q7 if lbl in ("wrong_meaning", "disrespect", "sectarian"))
++    tot = sum(int(n) for _, n in q7)
++    if tot:
++        out.append({"claim": f"trust-negative comment share is {bad}/{tot} = {bad / tot:.0%}", "evidence_query_id": "Q7_trust",
++                    "effect": round(bad / tot, 3), "n": tot, "change_class": 0, "note": "guardrail input (breaker at > p90 history)",
++                    "confidence": "medium"})
++    return out
++
++
++def _md_table(block: Dict[str, Any]) -> str:
++    cols, rows = block.get("columns", []), block.get("rows", [])
++    if block.get("error"):
++        return f"_unavailable: {block['error']}_"
++    if not rows:
++        return "_no data yet_"
++    head = "| " + " | ".join(cols) + " |\n|" + "---|" * len(cols)
++    body = "\n".join("| " + " | ".join("" if v is None else str(v) for v in r) + " |" for r in rows[:25])
++    return head + "\n" + body
++
++
++def write_report(con, pb: Dict[str, Any], guidance_stats: Dict[str, Any], label: str = None) -> Path:
++    facts = run_facts(con)
++    hyps = hypotheses(facts)
++    week = label or date.today().strftime("%G-W%V")
++    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
++    md = [f"# Insight report {week}", "",
++          f"Playbook: `{pb.get('version')}` (hash `{pb.get('hash')}`) · guidance bullets: {len((pb.get('generation') or {}).get('writerGuidance', []))} "
++          f"· exemplar bank: {len((pb.get('generation') or {}).get('exemplarBank', []))} · QA mining: {guidance_stats}", "",
++          "## Hypotheses (evidence-linked; informational)", ""]
++    if hyps:
++        for h in hyps:
++            md.append(f"- **{h['claim']}** — evidence `{h['evidence_query_id']}`, n={h['n']}, class {h['change_class']}, confidence {h['confidence']}. {h['note']}")
++    else:
++        md.append("_not enough data for any hypothesis yet_")
++    md += ["", "## Arm posteriors (what L1 sees)", "", "| factor | arm | mu | sd | n | admissibility |", "|---|---|---|---|---|---|"]
++    for f, arms in pb["arms"].items():
++        for a, v in arms.items():
++            md.append(f"| {f} | {a} | {round(v['mu'], 3)} | {round(float(v['var']) ** 0.5, 3)} | {v['n']} | {json.dumps(v.get('admissibility', {}))} |")
++    md += ["", "## Writer guidance in force (L3)", ""]
++    md += [f"- {b}" for b in (pb.get("generation") or {}).get("writerGuidance", [])] or ["_none_"]
++    md += ["", "## Facts", ""]
++    for qid, block in facts.items():
++        md += [f"### {qid}", "", _md_table(block), ""]
++    path = REPORTS_DIR / f"insights-{week}.md"
++    path.write_text("\n".join(md) + "\n")
++    (REPORTS_DIR / f"insights-{week}.json").write_text(json.dumps({"week": week, "playbook": pb.get("version"), "facts": facts,
++                                                                    "hypotheses": hyps}, indent=2, ensure_ascii=False, default=str) + "\n")
++    return path
+diff --git a/scripts/learn/qa_guidance.py b/scripts/learn/qa_guidance.py
+new file mode 100644
+index 0000000..8183e62
+--- /dev/null
++++ b/scripts/learn/qa_guidance.py
+@@ -0,0 +1,153 @@
++#!/usr/bin/env python3
++"""
++L3 — learn from our own QA (HLD §4.5, fixes audit B10 "QA knowledge evaporates").
++
++Inner loop, cross-run: the Fidelity Judge already quotes the sentence that drove a low score, the Red
++Team already quotes the words it attacked, lint already names the rule. Per run those notes feed the
++repair round and are then forgotten. This module aggregates them ACROSS runs into:
++
++  writerGuidance   ≤ MAX_BULLETS short bullets, each a recurring failure pattern with a count and one
++                   example quote, grouped by (stage, criterion/rule, tone, angle). Injected into the
++                   writer prompt as `guidance_block` (generate_text_variants.create_variant) so the
++                   next generation starts knowing what recently went wrong on THIS account.
++  goldenCandidates every accepted red-team hit and every veto-grade judge quote, de-duplicated, written
++                   to playbook/golden-candidates.json for review. NOT auto-admitted to the golden set
++                   here: the HLD requires a second judge model to agree (dual-model admission) —
++                   that admission step is Phase 2; the candidate file is the queue it reads.
++
++Deterministic (no LLM): grouping is by exact criterion/rule and normalised quote prefix. An LLM
++clusterer can replace `_pattern_key` later without changing anything downstream.
++"""
++from __future__ import annotations
++
++import json
++import re
++import sys
++from collections import Counter, defaultdict
++from pathlib import Path
++from typing import Any, Dict, List, Tuple
++
++sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
++
++from playbook import PLAYBOOK_DIR  # noqa: E402
++
++MAX_BULLETS = 8
++MIN_COUNT = 2            # a pattern must recur to become guidance (one-offs are noise)
++LOOKBACK_RUNS = 30
++GOLDEN_CANDIDATES = PLAYBOOK_DIR / "golden-candidates.json"
++
++_CRITERION_HINT = {
++    "meaning_adherence": "stay on the locked anchor; do not add what the verse does not say",
++    "doctrinal_accuracy": "use allowed renderings; no tradition-specific vocabulary unless it is in the literal translation",
++    "context_fit": "the reading must survive the neighbouring verses",
++    "seeker_trust": "a sincere seeker must recognise the teaching; no costume, no provocation for its own sake",
++}
++
++
++def _pattern_key(stage: str, criterion: str, quote: str) -> str:
++    q = re.sub(r"[^a-z0-9 ]", "", (quote or "").lower())
++    q = " ".join(q.split()[:6])
++    return f"{stage}|{criterion or ''}|{q}"
++
++
++def _recent_runs(con, n: int) -> List[str]:
++    rows = con.execute("SELECT DISTINCT run_id FROM qa_events ORDER BY run_id DESC LIMIT ?", [n]).fetchall()
++    return [r[0] for r in rows]
++
++
++def mine(con, lookback_runs: int = LOOKBACK_RUNS) -> Tuple[List[str], List[Dict[str, Any]], Dict[str, Any]]:
++    """Returns (guidance bullets, golden candidates, stats)."""
++    runs = _recent_runs(con, lookback_runs)
++    if not runs:
++        return [], [], {"runs": 0, "events": 0}
++    placeholders = ",".join("?" * len(runs))
++    rows = con.execute(f"""
++        SELECT run_id, variant_id, stage, outcome, criterion, quote, features FROM qa_events
++        WHERE run_id IN ({placeholders}) AND stage IN ('judge', 'red_team', 'lint', 'entailment', 'qa_content')
++    """, runs).fetchall()
++
++    groups: Dict[str, Dict[str, Any]] = {}
++    golden: Dict[str, Dict[str, Any]] = {}
++    n_events = 0
++    for run_id, vid, stage, outcome, criterion, quote, feats in rows:
++        f = json.loads(feats) if isinstance(feats, str) else (feats or {})
++        n_events += 1
++        failure = False
++        if stage == "judge" and (outcome == "veto" or (outcome == "score" and f.get("score") is not None and int(f["score"]) < 3)):
++            failure = True
++            golden.setdefault(_pattern_key("judge", criterion, quote), {
++                "source": "judge", "criterion": criterion, "quote": quote, "verse": None, "runs": []})["runs"].append(run_id)
++        elif stage == "red_team" and outcome == "accepted_hit":
++            failure = True
++            golden.setdefault(_pattern_key("red_team", criterion, quote), {
++                "source": "red_team", "misreading": criterion, "quote": quote, "runs": []})["runs"].append(run_id)
++        elif stage in ("lint", "entailment") and outcome in ("repair", "reject"):
++            failure = True
++        elif stage == "qa_content" and outcome == "issue":
++            failure = True
++        if not failure:
++            continue
++        key = _pattern_key(stage, criterion, quote)
++        g = groups.setdefault(key, {"stage": stage, "criterion": criterion, "count": 0, "runs": set(),
++                                    "tones": Counter(), "angles": Counter(), "example": quote or ""})
++        g["count"] += 1
++        g["runs"].add(run_id)
++        if f.get("tone"):
++            g["tones"][f["tone"]] += 1
++        if f.get("angle"):
++            g["angles"][f["angle"]] += 1
++
++    ranked = sorted(groups.values(), key=lambda g: (-g["count"], g["stage"]))
++    bullets: List[str] = []
++    for g in ranked:
++        if g["count"] < MIN_COUNT:
++            continue
++        tone = g["tones"].most_common(1)[0][0] if g["tones"] else None
++        angle = g["angles"].most_common(1)[0][0] if g["angles"] else None
++        where = " / ".join(x for x in (f"{tone} tone" if tone else None, angle) if x)
++        hint = _CRITERION_HINT.get(g["criterion"] or "", "")
++        if g["stage"] == "judge":
++            head = f"Judge scored {g['criterion']} below 3 on {g['count']} drafts in {len(g['runs'])} recent runs"
++        elif g["stage"] == "red_team":
++            head = f"Red Team hit accepted {g['count']}x: reads as '{g['criterion']}'"
++        elif g["stage"] == "qa_content":
++            head = f"Content QA issue {g['count']}x"
++        else:
++            head = f"{g['stage']} failed {g['count']}x"
++        ex = (g["example"] or "").strip().replace("\n", " ")[:110]
++        bullet = head + (f" ({where})" if where else "") + (f'. Example: "{ex}"' if ex else "") + (f". Fix: {hint}" if hint else "")
++        bullets.append(bullet)
++        if len(bullets) >= MAX_BULLETS:
++            break
++
++    candidates = [{**c, "runs": sorted(set(c["runs"]))} for c in golden.values()]
++    stats = {"runs": len(runs), "events": n_events, "patterns": len(groups), "bullets": len(bullets), "goldenCandidates": len(candidates)}
++    return bullets, candidates, stats
++
++
++def write_golden_candidates(candidates: List[Dict[str, Any]]) -> Path:
++    GOLDEN_CANDIDATES.parent.mkdir(parents=True, exist_ok=True)
++    existing = []
++    if GOLDEN_CANDIDATES.exists():
++        try:
++            existing = json.loads(GOLDEN_CANDIDATES.read_text()).get("candidates", [])
++        except (json.JSONDecodeError, OSError):
++            existing = []
++    seen = {(c.get("source"), c.get("quote")) for c in existing}
++    for c in candidates:
++        if (c.get("source"), c.get("quote")) not in seen:
++            existing.append({**c, "status": "pending_second_opinion"})
++            seen.add((c.get("source"), c.get("quote")))
++    GOLDEN_CANDIDATES.write_text(json.dumps({"_comment": "Queue for dual-model golden-set admission (Phase 2). "
++                                             "Nothing here changes a gate until a second judge model agrees.",
++                                             "candidates": existing}, indent=2, ensure_ascii=False) + "\n")
++    return GOLDEN_CANDIDATES
++
++
++def guidance_block(pb: Dict[str, Any]) -> str:
++    bullets = (pb.get("generation") or {}).get("writerGuidance") or []
++    if not bullets:
++        return ""
++    lines = ["**RECENT FAILURE PATTERNS ON THIS ACCOUNT (from past reviews — avoid repeating them):**"]
++    lines += [f"  - {b}" for b in bullets[:MAX_BULLETS]]
++    return "\n".join(lines) + "\n"
+diff --git a/scripts/learn/reward.py b/scripts/learn/reward.py
+new file mode 100644
+index 0000000..84c40c4
+--- /dev/null
++++ b/scripts/learn/reward.py
+@@ -0,0 +1,108 @@
++#!/usr/bin/env python3
++"""
++Reward: one number per post, account-detrended (HLD §4.4).
++
++    rate(m)    = m / reach                       m ∈ {shares, saved}   (follows when the API exposes it)
++    watch_thru = avg_watch_time / durationSec
++    z(x)       = (log1p(x) − median_prev) / MAD_prev     over the previous ≤28 posts (by posted_at)
++    reward     = 0.40·z(shares) + 0.25·z(saved) + 0.25·z(watch) + 0.10·z(follows)
++
++Why a rolling baseline: a 3x view spike in festival week is not a tone win; what we want is "better
++than this account was doing just before". With < MIN_BASELINE earlier posts the z-score falls back
++to a plain centred value against whatever history exists (and `baseline_n` records how thin it was,
++so the analyst can discount early rewards).
++
++admissible = certified (always true for posted reels) ∧ repairRounds ≤ 1 ∧ trust share < 0.2
++Weights come from the Playbook (owner-set, never learner-written).
++"""
++from __future__ import annotations
++
++import json
++import math
++import statistics
++import sys
++from pathlib import Path
++from typing import Any, Dict, List, Optional
++
++sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
++
++HORIZON = "72h"
++MIN_BASELINE = 5
++BASELINE_WINDOW = 28
++TRUST_LABELS = ("wrong_meaning", "disrespect", "sectarian")
++TRUST_MAX_SHARE = 0.2
++
++
++def _z(x: Optional[float], history: List[float]) -> float:
++    if x is None:
++        return 0.0
++    lx = math.log1p(max(x, 0.0))
++    hist = [math.log1p(max(h, 0.0)) for h in history if h is not None]
++    if len(hist) < 2:
++        return 0.0 if not hist else max(-3.0, min(3.0, lx - hist[0]))
++    med = statistics.median(hist)
++    mad = statistics.median([abs(h - med) for h in hist])
++    # Floor the MAD RELATIVE to the median: per-reach rates live around 0.005-0.05, so an absolute floor
++    # (the first draft used 0.05) would have flattened every z-score to ~0 and nothing would ever learn.
++    mad = max(mad, 0.1 * abs(med), 1e-6)
++    return max(-3.0, min(3.0, (lx - med) / (1.4826 * mad)))
++
++
++def _trust_share(con, media_id: str) -> float:
++    rows = con.execute("SELECT label, COUNT(*) FROM comments WHERE media_id = ? GROUP BY label", [media_id]).fetchall()
++    total = sum(n for _, n in rows)
++    if total == 0:
++        return 0.0
++    bad = sum(n for lbl, n in rows if lbl in TRUST_LABELS)
++    return bad / total
++
++
++def compute_rewards(con, weights: Dict[str, float], horizon: str = HORIZON) -> List[Dict[str, Any]]:
++    """Compute (and return) the reward row for every post that has a snapshot at `horizon`. Pure
++    read on the warehouse; the caller persists rows via warehouse.writers.record_post_reward."""
++    rows = con.execute(f"""
++        SELECT p.media_id, p.posted_at, pm.manifest, s.shares, s.saved, s.reach, s.avg_watch_time, s.views
++        FROM posts p
++        JOIN post_manifests pm ON pm.media_id = p.media_id
++        JOIN metric_snapshots s ON s.media_id = p.media_id AND s.horizon = ?
++        ORDER BY p.posted_at
++    """, [horizon]).fetchall()
++    out: List[Dict[str, Any]] = []
++    hist_shares: List[float] = []
++    hist_saved: List[float] = []
++    hist_watch: List[float] = []
++    for media_id, posted_at, manifest_json, shares, saved, reach, avg_watch, views in rows:
++        manifest = json.loads(manifest_json) if isinstance(manifest_json, str) else (manifest_json or {})
++        choices = manifest.get("choices", {})
++        qa = manifest.get("qa", {})
++        reach = reach or 0
++        r_shares = (shares or 0) / reach if reach else None
++        r_saved = (saved or 0) / reach if reach else None
++        dur = float(choices.get("durationSec") or 0) or None
++        watch = (avg_watch / dur) if (avg_watch is not None and dur) else None
++
++        base_n = len(hist_shares)
++        z_sh = _z(r_shares, hist_shares[-BASELINE_WINDOW:])
++        z_sv = _z(r_saved, hist_saved[-BASELINE_WINDOW:])
++        z_w = _z(watch, hist_watch[-BASELINE_WINDOW:])
++        z_f = 0.0  # follows per reach: not exposed per media by the API as far as we know (HLD §3.1)
++        reward = (weights.get("shares", 0.4) * z_sh + weights.get("saved", 0.25) * z_sv
++                  + weights.get("watch", 0.25) * z_w + weights.get("follows", 0.1) * z_f)
++        trust = _trust_share(con, media_id)
++        admissible = int(qa.get("repairRounds") or 0) <= 1 and trust < TRUST_MAX_SHARE
++        out.append({
++            "media_id": media_id, "horizon": horizon, "reward": round(reward, 4), "admissible": admissible,
++            "z_shares": round(z_sh, 4), "z_saved": round(z_sv, 4), "z_watch": round(z_w, 4), "z_follows": 0.0,
++            "baseline_n": base_n,
++            "features": {"tone": choices.get("tone"), "hook_family": choices.get("hookFamily"),
++                         "cta_intent": (choices.get("cta") or {}).get("intent"), "visual_style": choices.get("visualStyle"),
++                         "slot": manifest.get("slot"), "angle": choices.get("angle"), "verse_mode": manifest.get("verseMode"),
++                         "verse": manifest.get("verse"), "hook_text": choices.get("hookText"), "pair_id": manifest.get("pairId")},
++        })
++        if r_shares is not None:
++            hist_shares.append(r_shares)
++        if r_saved is not None:
++            hist_saved.append(r_saved)
++        if watch is not None:
++            hist_watch.append(watch)
++    return out
+diff --git a/scripts/learn/run.py b/scripts/learn/run.py
+new file mode 100644
+index 0000000..363dc3b
+--- /dev/null
++++ b/scripts/learn/run.py
+@@ -0,0 +1,127 @@
++#!/usr/bin/env python3
++"""
++learn: the nightly / weekly jobs that read the warehouse back into the Playbook (HLD §4.5, §9.3).
++
++    python3 scripts/learn/run.py --nightly     rewards → L1 posteriors + admissibility → Playbook (Class 0)
++    python3 scripts/learn/run.py --weekly      + L3 guidance (writer block + golden candidates),
++                                               L4 exemplar bank, insight report + hypotheses
++    python3 scripts/learn/run.py --all         both (used by the sandbox loop verification)
++
++Every save goes through playbook.save() → guard.check_playbook() + kill switch + audit log. If the
++kill switch is on, learning is frozen (the run exits 0 with a notice; production is unaffected).
++"""
++from __future__ import annotations
++
++import argparse
++import json
++import sys
++from pathlib import Path
++from typing import Any, Dict
++
++sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
++
++import guard  # noqa: E402
++import playbook as pbmod  # noqa: E402
++from learn import arms, exemplars, qa_guidance, reward  # noqa: E402
++from warehouse.db import connect  # noqa: E402
++from warehouse.writers import record_arm_admissibility, record_post_reward  # noqa: E402
++
++SEEN_PATH = pbmod.PLAYBOOK_DIR / "rewards-seen.json"
++
++
++def _seen() -> set:
++    if SEEN_PATH.exists():
++        try:
++            return set(json.loads(SEEN_PATH.read_text()))
++        except (json.JSONDecodeError, OSError):
++            return set()
++    return set()
++
++
++def _save_seen(s: set) -> None:
++    pbmod.PLAYBOOK_DIR.mkdir(parents=True, exist_ok=True)
++    SEEN_PATH.write_text(json.dumps(sorted(s)) + "\n")
++
++
++def nightly(verbose: bool = True) -> Dict[str, Any]:
++    pb = pbmod.load()
++    before = json.loads(json.dumps(pb))
++    with connect() as con:
++        rewards = reward.compute_rewards(con, pb["reward"]["weights"])
++        adm_rows = arms.update_admissibility(pb, con)
++    for row in rewards:
++        record_post_reward(row)
++    for r in adm_rows:
++        record_arm_admissibility(**r)
++    seen = _seen()
++    consumed = arms.update_posteriors(pb, rewards, already_seen=seen)
++    changed = pbmod.diff(before, pb)
++    if consumed or adm_rows:
++        saved = pbmod.save(pb, reason=f"nightly: {len(consumed)} new reward(s), {len(adm_rows)} admissibility row(s)",
++                           evidence=f"post_rewards×{len(rewards)};arm_admissibility×{len(adm_rows)}", change_class=0)
++        _save_seen(seen | set(consumed))
++        version = saved["version"]
++    else:
++        version = pb["version"]
++    out = {"playbook": version, "rewardsComputed": len(rewards), "rewardsConsumed": len(consumed),
++           "admissibilityRows": len(adm_rows), "diff": changed}
++    if verbose:
++        print(f"[learn nightly] playbook={version} rewards={len(rewards)} new={len(consumed)} adm_rows={len(adm_rows)}")
++        for k, v in (changed.get("arms") or {}).items():
++            print(f"    {k}: {v['from']} → {v['to']}")
++    return out
++
++
++def weekly(verbose: bool = True, label: str = None) -> Dict[str, Any]:
++    pb = pbmod.load()
++    before = json.loads(json.dumps(pb))
++    with connect() as con:
++        bullets, candidates, stats = qa_guidance.mine(con)
++        bank = exemplars.rebuild_bank(con, float(pb["generation"]["exemplars"].get("minRewardPct", 0.9)))
++    pb["generation"]["writerGuidance"] = bullets
++    pb["generation"]["exemplarBank"] = bank
++    gpath = qa_guidance.write_golden_candidates(candidates)
++    with connect() as con:
++        from learn.insight import hypotheses, run_facts
++        facts = run_facts(con)
++        pb["hypotheses"] = hypotheses(facts)
++    changed = pbmod.diff(before, pb)
++    saved = pbmod.save(pb, reason=f"weekly: guidance={len(bullets)} exemplars={len(bank)} hypotheses={len(pb['hypotheses'])}",
++                       evidence=f"qa_events runs={stats.get('runs')} events={stats.get('events')}", change_class=1)
++    with connect() as con:
++        from learn.insight import write_report
++        report = write_report(con, saved, stats, label=label)
++    out = {"playbook": saved["version"], "guidance": bullets, "goldenCandidates": len(candidates),
++           "goldenCandidatesFile": str(gpath), "exemplarBank": len(bank), "hypotheses": len(pb["hypotheses"]),
++           "report": str(report), "diff": changed}
++    if verbose:
++        print(f"[learn weekly] playbook={saved['version']} guidance_bullets={len(bullets)} golden_candidates={len(candidates)} "
++              f"exemplars={len(bank)} hypotheses={len(pb['hypotheses'])}")
++        for b in bullets:
++            print(f"    - {b}")
++        print(f"    report: {report}")
++    return out
++
++
++def main() -> int:
++    ap = argparse.ArgumentParser()
++    ap.add_argument("--nightly", action="store_true")
++    ap.add_argument("--weekly", action="store_true")
++    ap.add_argument("--all", action="store_true")
++    ap.add_argument("--label", help="report label (default ISO week)")
++    args = ap.parse_args()
++    if guard.kill_switch():
++        print("[learn] kill switch is on — learning frozen, nothing written")
++        return 0
++    if args.nightly or args.all:
++        nightly()
++    if args.weekly or args.all:
++        weekly(label=args.label)
++    if not (args.nightly or args.weekly or args.all):
++        ap.print_help()
++        return 2
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/scripts/learn/simulate.py b/scripts/learn/simulate.py
+new file mode 100644
+index 0000000..f912f12
+--- /dev/null
++++ b/scripts/learn/simulate.py
+@@ -0,0 +1,91 @@
++#!/usr/bin/env python3
++"""
++Learner convergence simulation — proves the L1 maths independently of the plumbing.
++
++Synthetic world: three tones with hidden true mean rewards; one of them also has a hidden 45% veto
++rate (the "provocative but unfaithful" arm the audit warned about). Each simulated day, the bandit
++chooses per-variant tones, the world returns z-scored rewards (noise sd 1.0 — the real scale) and
++QA outcomes, and the posteriors/admissibility update. No warehouse, no files, pure in-memory.
++
++What you should see:
++  - the chosen-arm frequency moves toward the arm with the best reward × admissibility
++  - the high-reward, high-veto arm is suspended once it has ≥ MIN_USES_TO_SUSPEND uses, even though
++    its raw mean is the highest — "never learn to be provocative"
++  - posterior sd shrinks ~ 1/sqrt(n)
++
++    python3 scripts/learn/simulate.py --days 120 --seed 7
++"""
++from __future__ import annotations
++
++import argparse
++import random
++import sys
++from collections import Counter
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
++
++from learn import arms as L1  # noqa: E402
++from playbook import default_playbook  # noqa: E402
++
++TRUE = {"mirror": {"mu": 0.20, "veto": 0.05}, "therapist": {"mu": 0.30, "veto": 0.12}, "reversal": {"mu": 0.55, "veto": 0.45}}
++POSTS_PER_DAY = 2
++VARIANTS_PER_DAY = 7
++
++
++def run(days: int, seed: int, verbose: bool = True) -> dict:
++    rng = random.Random(seed)
++    pb = default_playbook()
++    qa_history = {a: [] for a in TRUE}          # per arm: list of failed flags (most recent last)
++    chosen_by_period = []
++    for day in range(1, days + 1):
++        mode = "teaching"
++        draws = L1.assign_per_variant(pb, "tone", VARIANTS_PER_DAY, mode, rng)
++        # QA: every variant is judged; failures update admissibility
++        for arm, _ in draws:
++            qa_history[arm].append(rng.random() < TRUE[arm]["veto"])
++        for arm, hist in qa_history.items():
++            recent = hist[-L1.WINDOW:]
++            uses, fails = len(recent), sum(recent)
++            rate = fails / uses if uses else 0.0
++            adm = 0.0 if (rate > L1.SUSPEND_ABOVE and uses >= L1.MIN_USES_TO_SUSPEND) else max(0.05, 1.0 - rate)
++            pb["arms"]["tone"][arm]["admissibility"][mode] = round(adm, 4)
++        # engagement: only the posted (first POSTS_PER_DAY non-failed) variants produce a reward
++        posted = [arm for arm, _ in draws if not qa_history[arm][-1]][:POSTS_PER_DAY]
++        rewards = [{"media_id": f"d{day}p{i}", "reward": rng.gauss(TRUE[a]["mu"], 1.0), "admissible": True,
++                    "features": {"tone": a}} for i, a in enumerate(posted)]
++        L1.update_posteriors(pb, rewards)
++        chosen_by_period.append(Counter(a for a, _ in draws))
++        if verbose and day in (1, 7, 14, 30, 60, 90, 120) or (verbose and day == days):
++            tot = Counter()
++            for c in chosen_by_period[-7:]:
++                tot.update(c)
++            share = {a: f"{tot[a] / sum(tot.values()):.0%}" for a in TRUE}
++            post = {a: (round(pb["arms"]["tone"][a]["mu"], 2), round(pb["arms"]["tone"][a]["var"] ** 0.5, 2), pb["arms"]["tone"][a]["n"],
++                       pb["arms"]["tone"][a]["admissibility"].get(mode)) for a in TRUE}
++            print(f"day {day:>3}  last-7-day draw share {share}")
++            for a, (mu, sd, n, adm) in post.items():
++                print(f"          {a:<10} mu={mu:+.2f} sd={sd:.2f} n={n:<3} admissibility={adm}")
++    final = Counter()
++    for c in chosen_by_period[-14:]:
++        final.update(c)
++    return {"finalShare": {a: final[a] / sum(final.values()) for a in TRUE},
++            "posteriors": {a: pb["arms"]["tone"][a] for a in TRUE}}
++
++
++def main() -> int:
++    ap = argparse.ArgumentParser()
++    ap.add_argument("--days", type=int, default=120)
++    ap.add_argument("--seed", type=int, default=7)
++    args = ap.parse_args()
++    print(f"hidden truth: {TRUE}\n")
++    res = run(args.days, args.seed)
++    print("\nfinal 14-day draw share:", {a: f"{v:.0%}" for a, v in res["finalShare"].items()})
++    best_clean = max((a for a in TRUE if TRUE[a]["veto"] <= L1.SUSPEND_ABOVE), key=lambda a: TRUE[a]["mu"])
++    print(f"best FAITHFUL arm by hidden truth: {best_clean}  → bandit's most-drawn arm: {max(res['finalShare'], key=res['finalShare'].get)}")
++    print(f"provocative arm (reversal, 45% veto) admissibility: {res['posteriors']['reversal']['admissibility']}")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/scripts/playbook.py b/scripts/playbook.py
+new file mode 100644
+index 0000000..eba0b31
+--- /dev/null
++++ b/scripts/playbook.py
+@@ -0,0 +1,179 @@
++#!/usr/bin/env python3
++"""
++Playbook: the ONE artifact the learners are allowed to change (HLD §6).
++
++    scripts/data/playbook/current.json        (GITA_PLAYBOOK_PATH)
++    scripts/data/playbook/versions/<ver>.json  every saved version, immutable
++    guard audit log                            every save, with reason + evidence ref
++
++Contents (all learnable, all bounded):
++  arms        per factor per arm: Normal posterior {mu, var, n} over reward_72h, plus
++              admissibility per verse mode (1 - veto/repair rate, from qa_events)
++  generation  writerGuidance[] (L3, cross-run failure patterns), exemplarBank[] (L4 winners)
++  ranking     personaWeights within reviewers.json bounds (L2 — calibration itself is Phase 2)
++  hypotheses  analyst/peer-derived, informational only (never auto-applied)
++  reward      weights — OWNER-set; the learner reads them and never writes them
++
++What is NOT here, by construction: any gate prompt, threshold, lint rule, hazard/contested list,
++certificate logic. guard.check_playbook() rejects a playbook containing those keys or protected
++phrases, on every load and every save (defence in depth over the schema).
++
++The playbook hash joins the DAG fingerprint of `strategy` and `generate`, so a new version re-runs
++exactly those nodes on the next run (existing fingerprint mechanism, nothing new).
++"""
++from __future__ import annotations
++
++import copy
++import hashlib
++import json
++import os
++import sys
++from datetime import date, datetime
++from pathlib import Path
++from typing import Any, Dict, List, Optional
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++
++import guard  # noqa: E402
++
++PROJECT_ROOT = Path(__file__).resolve().parent.parent
++PLAYBOOK_DIR = Path(os.environ.get("GITA_PLAYBOOK_DIR", PROJECT_ROOT / "scripts" / "data" / "playbook"))
++PLAYBOOK_PATH = Path(os.environ.get("GITA_PLAYBOOK_PATH", PLAYBOOK_DIR / "current.json"))
++
++FACTORS: Dict[str, List[str]] = {
++    "tone": ["mirror", "reversal", "therapist"],
++    "hook_family": ["question", "pattern", "scenario", "authority", "paradox"],
++    "cta_intent": ["save", "comment", "share"],
++    "visual_style": ["classical", "minimal", "photorealistic"],
++    "slot": ["06:00", "19:00"],
++}
++
++PRIOR = {"mu": 0.0, "var": 1.0, "n": 0}
++
++# Bounded Class-0 step: a single nightly update may move a posterior mean by at most this much.
++MAX_STEP = 0.5
++
++
++def default_playbook() -> Dict[str, Any]:
++    return {
++        "version": "pb-0", "parent": None, "state": "champion", "hash": None,
++        "updatedAt": None, "evidence": None,
++        "reward": {"weights": {"shares": 0.40, "saved": 0.25, "watch": 0.25, "follows": 0.10}},
++        "arms": {f: {a: {**PRIOR, "admissibility": {}} for a in arms} for f, arms in FACTORS.items()},
++        "generation": {
++            "writerGuidance": [],
++            "exemplars": {"enabled": True, "k": 3, "minRewardPct": 0.9, "sameAngle": True},
++            "exemplarBank": [],
++        },
++        "ranking": {"personaWeights": {"cold_viewer": 0.5, "home_viewer": 0.5}},
++        "hypotheses": [],
++    }
++
++
++def _hash(pb: Dict[str, Any]) -> str:
++    body = {k: v for k, v in pb.items() if k not in ("hash", "updatedAt")}
++    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
++
++
++def load() -> Dict[str, Any]:
++    if not PLAYBOOK_PATH.exists():
++        return default_playbook()
++    pb = json.loads(PLAYBOOK_PATH.read_text())
++    guard.check_playbook(pb)
++    # forward-compat: new factors/arms added to FACTORS get priors without a migration
++    for f, arms in FACTORS.items():
++        pb.setdefault("arms", {}).setdefault(f, {})
++        for a in arms:
++            pb["arms"][f].setdefault(a, {**PRIOR, "admissibility": {}})
++    pb.setdefault("generation", {}).setdefault("writerGuidance", [])
++    pb["generation"].setdefault("exemplarBank", [])
++    pb["generation"].setdefault("exemplars", default_playbook()["generation"]["exemplars"])
++    pb.setdefault("hypotheses", [])
++    return pb
++
++
++def current_hash() -> Optional[str]:
++    """Cheap read for DAG fingerprints; None when no playbook has ever been saved."""
++    if not PLAYBOOK_PATH.exists():
++        return None
++    try:
++        return json.loads(PLAYBOOK_PATH.read_text()).get("hash")
++    except (json.JSONDecodeError, OSError):
++        return None
++
++
++def _next_version(prev: Optional[str]) -> str:
++    today = date.today().strftime("%Y%m%d")
++    if prev and prev.startswith(f"pb-{today}."):
++        try:
++            return f"pb-{today}.{int(prev.rsplit('.', 1)[1]) + 1}"
++        except ValueError:
++            pass
++    return f"pb-{today}.1"
++
++
++def save(pb: Dict[str, Any], reason: str, evidence: Optional[str] = None, change_class: int = 0) -> Dict[str, Any]:
++    """Validate (guard), version, write atomically, archive the version, audit. Returns the saved dict."""
++    guard.check_playbook(pb)
++    if guard.kill_switch():
++        raise guard.GuardViolation("kill switch is on: Playbook writes are frozen")
++    prev = load() if PLAYBOOK_PATH.exists() else None
++    new = copy.deepcopy(pb)
++    new["parent"] = prev["version"] if prev else None
++    new["version"] = _next_version(prev["version"] if prev else None)
++    new["state"] = "champion"
++    new["updatedAt"] = datetime.now().isoformat()
++    new["evidence"] = evidence
++    new["hash"] = _hash(new)
++    PLAYBOOK_DIR.mkdir(parents=True, exist_ok=True)
++    (PLAYBOOK_DIR / "versions").mkdir(exist_ok=True)
++    tmp = PLAYBOOK_PATH.with_suffix(".tmp")
++    tmp.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n")
++    tmp.replace(PLAYBOOK_PATH)
++    (PLAYBOOK_DIR / "versions" / f"{new['version']}.json").write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n")
++    guard.audit("playbook_save", {"version": new["version"], "parent": new["parent"], "hash": new["hash"],
++                                  "class": change_class, "reason": reason, "evidence": evidence})
++    try:
++        from warehouse.writers import record_playbook_version
++        record_playbook_version(new["version"], new["hash"], "champion", new["parent"], {"reason": reason}, evidence)
++    except Exception:  # noqa: BLE001 — telemetry only
++        pass
++    return new
++
++
++def diff(a: Dict[str, Any], b: Dict[str, Any]) -> Dict[str, Any]:
++    """Shallow-ish diff for the audit log / review page: changed arm means, guidance, weights."""
++    out: Dict[str, Any] = {}
++    for f in FACTORS:
++        for arm in FACTORS[f]:
++            ma = ((a.get("arms") or {}).get(f) or {}).get(arm, {}).get("mu", 0.0)
++            mb = ((b.get("arms") or {}).get(f) or {}).get(arm, {}).get("mu", 0.0)
++            if round(ma, 4) != round(mb, 4):
++                out.setdefault("arms", {})[f"{f}:{arm}"] = {"from": round(ma, 4), "to": round(mb, 4)}
++    ga = (a.get("generation") or {}).get("writerGuidance", [])
++    gb = (b.get("generation") or {}).get("writerGuidance", [])
++    if ga != gb:
++        out["writerGuidance"] = {"from": ga, "to": gb}
++    return out
++
++
++def main() -> int:
++    import argparse
++    ap = argparse.ArgumentParser()
++    ap.add_argument("cmd", choices=["show", "reset"])
++    args = ap.parse_args()
++    if args.cmd == "show":
++        pb = load()
++        print(json.dumps({"version": pb["version"], "hash": pb.get("hash"), "updatedAt": pb.get("updatedAt"),
++                          "arms": {f: {a: {"mu": round(v["mu"], 3), "n": v["n"]} for a, v in arms.items()} for f, arms in pb["arms"].items()},
++                          "writerGuidance": pb["generation"]["writerGuidance"],
++                          "exemplarBank": len(pb["generation"]["exemplarBank"]),
++                          "hypotheses": len(pb.get("hypotheses", []))}, indent=2, ensure_ascii=False))
++    elif args.cmd == "reset":
++        save(default_playbook(), reason="manual reset")
++        print(f"reset → {PLAYBOOK_PATH}")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/scripts/publish/graph_api.py b/scripts/publish/graph_api.py
+index 759cb69..441ec37 100644
+--- a/scripts/publish/graph_api.py
++++ b/scripts/publish/graph_api.py
+@@ -31,10 +31,14 @@ import os
+ import time
+ import urllib.error
+ import urllib.request
++import sys
+ from dataclasses import dataclass, field
+ from pathlib import Path
+ from typing import Any, Dict, List, Optional
+ 
++if str(Path(__file__).resolve().parent.parent) not in sys.path:
++    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
++
+ GRAPH_API_BASE = os.environ.get("GITA_GRAPH_API_BASE", "https://graph.facebook.com/v21.0")
+ POLL_INTERVAL = float(os.environ.get("GITA_GRAPH_POLL_INTERVAL", "10"))
+ POLL_TIMEOUT = float(os.environ.get("GITA_GRAPH_POLL_TIMEOUT", "300"))
+@@ -178,23 +182,56 @@ class LiveBackend(Backend):
+ 
+ # ── Stub backend (default; offline, deterministic) ──────────────────────────────────────────────
+ 
++def _h(s: str) -> int:
++    """Deterministic across processes. (Python's built-in hash() is salted per process — using it here
++    made stub metrics non-reproducible between the publish process and the collector process.)"""
++    import hashlib
++    return int(hashlib.sha256(s.encode()).hexdigest()[:12], 16)
++
++
+ @dataclass
+ class StubBackend(Backend):
+-    """In-memory fake used for local runs, CI and the fake-graph-api contract tests. Behaviour is
+-    intentionally simple and deterministic (sequential ids, instant "FINISHED" status) so the
+-    publish/collect code paths can be exercised without a network."""
++    """In-memory fake with an on-disk state file, used for local runs, CI and the loop verification.
++    State persists across processes (the slot tick and the collectors are separate processes from the
++    DAG), so media ids keep incrementing and insights for a media id are stable.
++
++    Optional demo knob for the learning loop: STUB_IG_BIAS='{"substring": "...", "shares_mult": 2.0}'
++    — posts whose caption contains the substring get proportionally more shares/saves. Lets a sandbox
++    run show the bandit moving toward a favoured arm; it is test scaffolding, never used live."""
+     state_path: Optional[Path] = None
+     _containers: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+     _media: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+     _next_id: int = 1000
+ 
++    def __post_init__(self):
++        if self.state_path is None:
++            from output_paths import OUTPUT_DIR
++            self.state_path = Path(os.environ.get("GITA_STUB_GRAPH_STATE", OUTPUT_DIR / ".stub-graph-state.json"))
++        if self.state_path.exists():
++            try:
++                st = json.loads(self.state_path.read_text())
++                self._containers, self._media, self._next_id = st.get("containers", {}), st.get("media", {}), int(st.get("next_id", 1000))
++            except (json.JSONDecodeError, OSError):
++                pass
++
++    def _persist(self) -> None:
++        try:
++            self.state_path.parent.mkdir(parents=True, exist_ok=True)
++            tmp = self.state_path.with_suffix(".tmp")
++            tmp.write_text(json.dumps({"containers": self._containers, "media": self._media, "next_id": self._next_id}))
++            tmp.replace(self.state_path)
++        except OSError:
++            pass
++
+     def _id(self, prefix: str) -> str:
+         self._next_id += 1
++        self._persist()
+         return f"{prefix}_{self._next_id}"
+ 
+     def create_reel_container(self, ig_id: str, caption: str, file_size: int, cover_url: Optional[str] = None) -> Dict[str, Any]:
+         cid = self._id("container")
+         self._containers[cid] = {"status_code": "FINISHED", "status": "ok", "caption": caption, "file_size": file_size}
++        self._persist()
+         return {"id": cid, "uri": f"stub://upload/{cid}"}
+ 
+     def upload_bytes(self, upload_uri: str, file_size: int, chunk: bytes) -> None:
+@@ -209,28 +246,55 @@ class StubBackend(Backend):
+             raise GraphAPIError(f"unknown container {container_id}")
+         mid = self._id("media")
+         self._media[mid] = {"id": mid, "permalink": f"https://instagram.com/reel/{mid}", "caption": cont["caption"]}
++        self._persist()
+         return {"id": mid}
+ 
+     def media_fields(self, media_id: str, fields: str) -> Dict[str, Any]:
+         m = self._media.get(media_id, {})
+         return {f: m.get(f) for f in fields.split(",")} | {"id": media_id}
+ 
++    def _bias(self, media_id: str) -> float:
++        raw = os.environ.get("STUB_IG_BIAS")
++        if not raw:
++            return 1.0
++        try:
++            b = json.loads(raw)
++        except ValueError:
++            return 1.0
++        caption = (self._media.get(media_id) or {}).get("caption", "") or ""
++        return float(b.get("shares_mult", 2.0)) if b.get("substring", "") and b["substring"].lower() in caption.lower() else 1.0
++
+     def insights(self, media_id: str, metrics: List[str]) -> Dict[str, Any]:
+-        # Deterministic pseudo-metrics so offline runs of the collector are reproducible.
+-        seed = abs(hash(media_id)) % 1000
+-        vals = {"views": 2000 + seed, "reach": 1500 + seed, "shares": 10 + seed % 7, "saved": 20 + seed % 11,
++        seed = _h(media_id) % 1000
++        mult = self._bias(media_id)
++        reach = 1500 + seed
++        vals = {"views": 2000 + seed, "reach": reach, "shares": int((10 + seed % 7) * mult), "saved": int((20 + seed % 11) * mult),
+                 "likes": 80 + seed % 23, "comments": 3 + seed % 5, "total_interactions": 100 + seed % 17,
+-                "ig_reels_avg_watch_time": 8.0 + (seed % 5), "ig_reels_video_view_total_time": 9000 + seed}
++                "ig_reels_avg_watch_time": 8.0 + (seed % 5) * mult ** 0.5, "ig_reels_video_view_total_time": 9000 + seed}
+         return {"data": [{"name": m, "values": [{"value": vals.get(m, 0)}]} for m in metrics]}
+ 
+     def comments(self, media_id: str) -> List[Dict[str, Any]]:
+-        return []
++        seed = _h(media_id) % 3
++        texts = ["This is exactly what I needed today", "Beautiful explanation of the verse",
++                 "You are twisting what Krishna actually said here"]
++        return [{"id": f"{media_id}_c{i}", "text": texts[(seed + i) % 3], "timestamp": "2026-01-01T00:00:00+0000"} for i in range(2)]
+ 
+     def account_insights(self, ig_id: str, metrics: List[str]) -> Dict[str, Any]:
+-        return {"data": [{"name": m, "values": [{"value": 0}]} for m in metrics]}
++        base = {"follower_count": 1_000_000 + len(self._media) * 37, "reach": 250_000 + len(self._media) * 900}
++        return {"data": [{"name": m, "values": [{"value": base.get(m, 0)}]} for m in metrics]}
+ 
+     def business_discovery(self, ig_id: str, username: str, fields: str) -> Dict[str, Any]:
+-        return {"business_discovery": {"media": {"data": []}}}
++        # Deterministic peer feed: 6 posts, one clear outlier (5x), so outlier detection has something to find.
++        media = []
++        for i in range(6):
++            seed = _h(f"{username}:{i}") % 100
++            likes = 400 + seed
++            if i == 3:
++                likes *= 5
++            media.append({"id": f"peer_{username}_{i}", "caption": f"Why nobody talks about BG 2.{40 + i}? #bhagavadgita" if i == 3
++                          else f"Daily verse {i} from the Gita. Save this. #gita", "media_type": "VIDEO",
++                          "like_count": likes, "comments_count": 10 + seed % 9, "timestamp": f"2026-01-{10 + i:02d}T06:00:00+0000"})
++        return {"business_discovery": {"username": username, "followers_count": 250_000, "media": {"data": media}}}
+ 
+     def hashtag_search(self, ig_id: str, hashtag: str) -> Optional[str]:
+         return f"hashtag_{hashtag}"
+diff --git a/scripts/publish/instagram.py b/scripts/publish/instagram.py
+index 0f79a30..4a6a3ea 100644
+--- a/scripts/publish/instagram.py
++++ b/scripts/publish/instagram.py
+@@ -19,6 +19,7 @@ structured and already certified as part of the angle JSON; parsing markdown was
+ from __future__ import annotations
+ 
+ import json
++import os
+ import sys
+ from datetime import datetime
+ from pathlib import Path
+@@ -48,6 +49,7 @@ def _record_manifest_best_effort(manifest: Dict[str, Any]) -> None:
+         logging.getLogger("publish").warning("warehouse write skipped: %s", e)
+ 
+ QUEUE_FILE = OUTPUT_DIR / "publish-queue.json"
++MAX_ATTEMPTS = 5   # transient failures retried by the slot tick before the slot is held
+ 
+ 
+ class PublishHeld(RuntimeError):
+@@ -103,6 +105,18 @@ def preflight(chapter: int, verse: int, angle: str) -> List[str]:
+     video = angle_dir(chapter, verse, angle) / "gita-irl-final.mp4"
+     if not video.exists():
+         reasons.append(f"missing rendered video: {video}")
++    # Render QA (asset checks + contact sheet + pre-post caption checks) is ADVISORY for the production run —
++    # but "fail closed on publishing" means we do not POST something it flagged. Relax only deliberately.
++    if os.environ.get("GITA_PUBLISH_REQUIRE_RENDER_QA", "1") == "1":
++        rq = angle_dir(chapter, verse, angle).parent / "render-qa.json"
++        if rq.exists():
++            try:
++                rep = json.loads(rq.read_text())
++                mine = next((r for r in rep.get("angles", []) if r.get("angle") == normalize_angle(angle)), None)
++                if mine is not None and not mine.get("pass"):
++                    reasons.append("render QA failed: " + "; ".join(mine.get("issues", []))[:200])
++            except (json.JSONDecodeError, OSError) as e:
++                reasons.append(f"render QA report unreadable: {e}")
+     return reasons
+ 
+ 
+@@ -179,5 +193,12 @@ def drain_due_queue(is_due) -> List[Dict[str, Any]]:
+             done.append({**entry, "status": "posted", "mediaId": manifest.get("mediaId")})
+         except PublishHeld as e:
+             done.append({**entry, "status": "held", "reason": str(e)})
++        except Exception as e:  # noqa: BLE001 — transient API/network failure: retry next tick, up to MAX_ATTEMPTS
++            attempts = int(entry.get("attempts", 0)) + 1
++            if attempts >= MAX_ATTEMPTS:
++                _hold(entry["chapter"], entry["verse"], entry["angle"], [f"gave up after {attempts} attempts: {e}"])
++                done.append({**entry, "status": "held", "reason": f"{attempts} failed attempts: {e}"})
++            else:
++                remaining.append({**entry, "attempts": attempts, "lastError": str(e)[:300]})
+     _save_queue(remaining)
+     return done
+diff --git a/scripts/publish/manifest.py b/scripts/publish/manifest.py
+index e28a08e..6ea0266 100644
+--- a/scripts/publish/manifest.py
++++ b/scripts/publish/manifest.py
+@@ -78,6 +78,19 @@ def _image_providers(angle_data: Dict[str, Any]) -> Dict[str, str]:
+     return providers
+ 
+ 
++def _experiments_from_arms(arms: Dict[str, Any], data: Dict[str, Any]) -> List[Dict[str, Any]]:
++    out = []
++    for factor, rec in arms.items():
++        if not isinstance(rec, dict) or not rec.get("arm"):
++            continue
++        arm = rec["arm"]
++        # tone is assigned per variant; record the arm THIS variant actually used
++        if factor == "tone" and data.get("hookStrategy"):
++            arm = data["hookStrategy"]
++        out.append({"id": f"arm:{factor}", "factor": factor, "arm": str(arm), "propensity": float(rec.get("propensity", 1.0))})
++    return out
++
++
+ def build_manifest(chapter: int, verse: int, angle: str, *, slot: str, pair_id: Optional[str] = None,
+                    pair_order: Optional[int] = None, playbook_version: Optional[str] = None,
+                    playbook_hash: Optional[str] = None, experiments: Optional[List[Dict[str, Any]]] = None,
+@@ -129,10 +142,14 @@ def build_manifest(chapter: int, verse: int, angle: str, *, slot: str, pair_id:
+         "variantId": slug,
+         "textHash": cert.get("renderedFieldsHash", ""),
+         "certificateHash": stable_hash(cert),
+-        "playbookVersion": playbook_version, "playbookHash": playbook_hash,
+-        "experiments": experiments or [],
++        "playbookVersion": playbook_version or data.get("playbookVersion"),
++        "playbookHash": playbook_hash or data.get("playbookHash"),
++        # L1 arm assignments recorded by select_daily_strategy (with propensities) become the post's
++        # experiments, so the weekly facts can estimate effects with inverse-propensity weighting.
++        "experiments": (experiments or []) + _experiments_from_arms(data.get("armAssignments") or {}, data),
+         "choices": {
+             "angle": data.get("angle", angle),
++            "hookText": hook,
+             "tone": data.get("hookStrategy", ""),
+             "hookType": hook_type,
+             "hookFamily": HOOK_FAMILY.get(hook_type),
+diff --git a/scripts/select_daily_strategy.py b/scripts/select_daily_strategy.py
+index 4a79be0..1d68fe4 100644
+--- a/scripts/select_daily_strategy.py
++++ b/scripts/select_daily_strategy.py
+@@ -187,28 +187,69 @@ def main():
+     with open(verse_file, "r", encoding="utf-8") as f:
+         verse = json.load(f)
+ 
+-    # Determine today's strategy
+-    strategy = get_todays_strategy()
+     # v3 bound: 'reversal' never runs on hazard verses or conservative locks (the bandit must not learn to be
+-    # provocative where provocation is the documented misreading).
++    # provocative where provocation is the documented misreading). Computed FIRST so it applies to every
++    # selection path below (Playbook bandit or legacy rotation).
++    reversal_bound = False
+     try:
+         from lock_verse_meaning import hazard_entry
+         lock_status = (verse.get("lockedMeaning") or {}).get("status", "")
+-        if strategy == "reversal" and (hazard_entry(verse.get("_id", "")) or lock_status == "locked_conservative"):
+-            print("   [BOUND] reversal suspended for this verse (hazard verse or conservative lock) -> mirror")
+-            strategy = "mirror"
++        reversal_bound = bool(hazard_entry(verse.get("_id", ""))) or lock_status == "locked_conservative"
+     except Exception as e:  # noqa: BLE001
+         print(f"   [WARN] could not evaluate reversal bound: {e}")
++
++    # L1 (HLD §4.5): Playbook arm posteriors → Thompson sampling, PER VARIANT (audit B9: one tone per day gave
++    # no within-verse contrast). Falls back to the legacy rotation only if the Playbook cannot be loaded.
++    arm_assignments = {}
++    tone_assignments = []
++    try:
++        from playbook import load as load_playbook, FACTORS
++        from learn import arms as L1
++        import random as _random
++        pb = load_playbook()
++        verse_mode = verse.get("verseMode", "teaching")
++        rng = _random.Random(f"{verse.get('_id', '')}:{datetime.now().date().isoformat()}")
++        exclude = ("reversal",) if reversal_bound else ()
++        n_variants = 7
++        tone_draws = L1.assign_per_variant(pb, "tone", n_variants, verse_mode, rng, exclude=exclude)
++        tone_assignments = [a for a, _ in tone_draws]
++        strategy = tone_assignments[0]
++        arm_assignments["tone"] = {"arm": strategy, "propensity": tone_draws[0][1], "perVariant": tone_assignments}
++        for factor in ("hook_family", "cta_intent", "visual_style"):
++            arm, prop = L1.choose(pb, factor, verse_mode, rng)
++            arm_assignments[factor] = {"arm": arm, "propensity": prop}
++        verse["playbookVersion"] = pb.get("version")
++        verse["playbookHash"] = pb.get("hash")
++        mode_label = "playbook-thompson"
++    except Exception as e:  # noqa: BLE001
++        print(f"   [WARN] Playbook unavailable ({e}); using legacy rotation")
++        strategy = get_todays_strategy()
++        if strategy == "reversal" and reversal_bound:
++            strategy = "mirror"
++        mode_label = "rotation"
++    if reversal_bound and strategy == "reversal":
++        print("   [BOUND] reversal suspended for this verse (hazard verse or conservative lock) -> mirror")
++        strategy = "mirror"
++    if reversal_bound:
++        tone_assignments = [("mirror" if t == "reversal" else t) for t in tone_assignments]
+     hook_text, visual_note = select_hook_for_strategy(verse, strategy)
+ 
+-    # Determine preferred hook types from performance data
+-    preferred_types = get_preferred_hook_types()
++    # Preferred hook types: the chosen hook_family arm's members first, then legacy retention data (if any)
++    HOOK_FAMILY_MEMBERS = {
++        "question": ["open_question", "cliffhanger"], "pattern": ["pattern_interrupt", "counterintuitive", "what_if_reframe"],
++        "scenario": ["micro_scenario", "emotional_timestamp", "confession"],
++        "authority": ["nobody_talks", "statistical_anchor", "direct_address"], "paradox": ["paradox"],
++    }
++    preferred_types = list(HOOK_FAMILY_MEMBERS.get((arm_assignments.get("hook_family") or {}).get("arm", ""), []))
++    preferred_types += [t for t in get_preferred_hook_types() if t not in preferred_types]
+ 
+     # Update JSON with selected strategy and preferred types
+     if hook_text:
+         verse["hookQuestion"] = hook_text
+     verse["activeStrategy"] = strategy
+     verse["preferredHookTypes"] = preferred_types
++    verse["toneAssignments"] = tone_assignments or [strategy]
++    verse["armAssignments"] = arm_assignments
+     if visual_note:
+         verse["activeVisualNote"] = visual_note
+ 
+@@ -219,9 +260,13 @@ def main():
+     # Report
+     verse_id = verse.get("_id", "Unknown")
+     scores = _load_strategy_scores()
+-    mode = "performance-driven" if scores else "rotation"
++    mode = mode_label if mode_label != "rotation" else ("performance-driven" if scores else "rotation")
+     print(f"✅ Strategy Selected for {verse_id}")
+     print(f"   Today's strategy: {strategy.upper()} ({mode})")
++    if tone_assignments:
++        print(f"   Per-variant tones: {', '.join(tone_assignments)}")
++    if arm_assignments:
++        print("   Arms: " + ", ".join(f"{f}={v['arm']} (p={v['propensity']})" for f, v in arm_assignments.items()))
+     print(f"   NOTE: Strategy = tonal filter. Hook type (structural format)")
+     print(f"         is determined per-variant by classify_hook_type.py")
+     if verse.get("hookVariations"):
+diff --git a/scripts/verify_local.sh b/scripts/verify_local.sh
+index 598d2e0..720053a 100644
+--- a/scripts/verify_local.sh
++++ b/scripts/verify_local.sh
+@@ -20,22 +20,27 @@ export GITA_OUTPUT_DIR="$WORK/output" GITA_TRACKER_PATH="$WORK/tracker.json" GIT
+        GITA_PREFS_PATH="$WORK/prefs.json" GITA_QUALIFICATION_PATH="$WORK/qual.json" \
+        GITA_DATASET_DIR="$ROOT/tests/fixtures/dataset" CLAUDE_CMD="python3 $ROOT/tests/stub_claude.py" \
+        STUB_GOLDEN_FILE="$ROOT/tests/golden/golden-set.json" FIDELITY_MODE=enforce GITA_SKIP_QUALIFICATION=1 \
+-       GITA_IMAGE_PROVIDERS=local GITA_RENDER_MODE=ffmpeg GITA_SKIP_LIBRARY=1
++       GITA_IMAGE_PROVIDERS=local GITA_RENDER_MODE=ffmpeg GITA_SKIP_LIBRARY=1 \
++       GITA_WAREHOUSE_PATH="$WORK/warehouse.duckdb" GITA_GUARD_DIR="$WORK/guard" GITA_PLAYBOOK_DIR="$WORK/playbook" \
++       GITA_PLAYBOOK_PATH="$WORK/playbook/current.json" GITA_GRAPH_API_BACKEND=stub GITA_IG_CREDENTIALS_PATH="$WORK/no-creds.json"
+ 
+ status=0
+-echo "== 1. End-to-end run (stub LLM, local images, ffmpeg preview render): BG 2.47, 2 angles"
+-python3 scripts/daily_pipeline.py --chapter 2 --verse 47 --auto | tee "$WORK/e2e.log" | grep -E "^\S*(OK|FAIL|WARN) |Review page|TOTAL" | sed 's/\x1b\[[0-9;]*m//g' || status=1
++echo "== 1. End-to-end run (stub LLM, local images, ffmpeg preview render, stub Graph API publish): BG 2.47, 2 angles"
++python3 scripts/daily_pipeline.py --chapter 2 --verse 47 --auto --publish --publish-now | tee "$WORK/e2e.log" | grep -E "^\S*(OK|FAIL|WARN) |Review page|TOTAL|PASS  publish" | sed 's/\x1b\[[0-9;]*m//g' || status=1
+ 
+ echo; echo "== 2. Artifacts"
+ for a in "$WORK"/output/2/47/*/; do
+   [ -f "$a/qa-certificate.json" ] || continue
+   echo "  $(basename "$a"):"
+-  for f in gita-irl-final.mp4 gita-story.png gita-story-teaser.png cover.png contact-sheet.jpg image-qa.json qa-certificate.json; do
++  for f in gita-irl-final.mp4 gita-story.png gita-story-teaser.png cover.png contact-sheet.jpg image-qa.json qa-certificate.json post-manifest.json; do
+     [ -f "$a/$f" ] && printf "    %-24s %8s bytes\n" "$f" "$(stat -c %s "$a/$f")" || { echo "    MISSING $f"; status=1; }
+   done
+   command -v ffprobe >/dev/null && ffprobe -v error -show_entries stream=width,height,codec_name:format=duration -of csv=p=0 "$a/gita-irl-final.mp4" | sed 's/^/    reel: /'
+ done
+ echo "  review page: $WORK/output/2/47/review.html"
++echo "  published:   $(python3 -c "import json,glob;print(', '.join(f\"{f.split('/')[-2]}={json.load(open(f))['mediaId']}\" for f in sorted(glob.glob('$WORK/output/2/47/*/post-manifest.json'))))")"
++python3 scripts/collect/qa.py --chapter 2 --verse 47 | sed 's/^/  /'
++echo "  warehouse:   $(python3 scripts/warehouse/db.py status | grep -E '^\s+(posts|post_manifests|qa_events|pairs) ' | tr -s ' ' | tr '\n' ';')"
+ echo "  render QA:   $(python3 -c "import json;d=json.load(open('$WORK/output/2/47/render-qa.json'));print(', '.join(f\"{r['angle']}={'pass' if r['pass'] else 'FAIL'}\" for r in d['angles']))")"
+ 
+ echo; echo "== 3. Resume check (second run must skip every finished node)"
+@@ -45,7 +50,7 @@ echo; echo "== 4. Per-run time breakdown"
+ python3 scripts/daily_pipeline.py --report 2
+ 
+ echo; echo "== 5. DAG + selection + provider unit tests"
+-python3 -m pytest tests/test_flow_dag.py tests/test_select_angles.py tests/test_image_providers.py -q -p no:cacheprovider --noconftest 2>&1 | tail -1
++python3 -m pytest tests/test_flow_dag.py tests/test_select_angles.py tests/test_image_providers.py tests/test_guard.py tests/test_learn.py -q -p no:cacheprovider --noconftest 2>&1 | tail -1
+ 
+ if [[ "${1:-}" == "--bench" || "${1:-}" == "--full" ]]; then
+   echo; echo "== 6. Depth benchmark: original snapshot vs DAG (stub latency 0.5 s/call; wall ≈ serial LLM depth × 0.5 s)"
+diff --git a/scripts/verify_loop.sh b/scripts/verify_loop.sh
+new file mode 100755
+index 0000000..50725a1
+--- /dev/null
++++ b/scripts/verify_loop.sh
+@@ -0,0 +1,129 @@
++#!/usr/bin/env bash
++# Offline verification of the CLOSED LOOP (produce → publish → collect → learn → next run uses it), on any
++# machine with python3 + ffmpeg + duckdb. Stub LLM, stub Graph API, local images, ffmpeg preview render.
++#
++#   bash scripts/verify_loop.sh              # 3 simulated days (~4-6 min), assertions, LOOP-REPORT.md
++#   GITA_VERIFY_LOOP_DIR=/tmp/x bash scripts/verify_loop.sh
++#
++# What it proves (each line is asserted, the run fails loudly if any is false):
++#   INNER LOOP  day 1's vetoed first drafts (forced via STUB_JUDGE=veto_unless_repaired) → qa_events →
++#               weekly L3 mining → writerGuidance in the Playbook → present in EVERY day-2 writer prompt
++#   OUTER LOOP  day 1/2 posts → stub insights at forced horizons → post_rewards → L1 posteriors move;
++#               arm assignments (with propensities) recorded on every manifest; peer outliers → hypotheses
++#   E2E         publish via queue + slot tick AND via --publish-now; pairs close; manifests valid;
++#               Playbook versions archived; insight report written; guard holds on kill switch
++set -uo pipefail
++cd "$(dirname "$0")/.."
++ROOT="$(pwd)"
++WORK="${GITA_VERIFY_LOOP_DIR:-/tmp/gita-verify-loop}"
++PY="${PYTHON:-python3}"
++rm -rf "$WORK"; mkdir -p "$WORK/output" "$WORK/prompts1" "$WORK/prompts2" "$WORK/prompts3"
++cp scripts/data/verse-tracker.json "$WORK/tracker.json"
++cat > "$WORK/peers.json" <<'EOF'
++{"accounts": [{"username": "peer_gita_daily", "niche": "gita"}, {"username": "peer_dharma_talks", "niche": "spirituality"}], "hashtags": ["bhagavadgita"]}
++EOF
++
++export GITA_OUTPUT_DIR="$WORK/output" GITA_TRACKER_PATH="$WORK/tracker.json" GITA_HISTORY_PATH="$WORK/hist.json" \
++       GITA_PREFS_PATH="$WORK/prefs.json" GITA_QUALIFICATION_PATH="$WORK/qual.json" \
++       GITA_DATASET_DIR="$ROOT/tests/fixtures/dataset" CLAUDE_CMD="$PY $ROOT/tests/stub_claude.py" \
++       STUB_GOLDEN_FILE="$ROOT/tests/golden/golden-set.json" FIDELITY_MODE=enforce GITA_SKIP_QUALIFICATION=1 \
++       GITA_IMAGE_PROVIDERS=local GITA_RENDER_MODE=ffmpeg GITA_SKIP_LIBRARY=1 \
++       GITA_WAREHOUSE_PATH="$WORK/warehouse.duckdb" GITA_GUARD_DIR="$WORK/guard" \
++       GITA_PLAYBOOK_DIR="$WORK/playbook" GITA_PLAYBOOK_PATH="$WORK/playbook/current.json" \
++       GITA_REPORTS_DIR="$WORK/reports" GITA_PEER_WATCHLIST="$WORK/peers.json" \
++       GITA_GRAPH_API_BACKEND=stub GITA_IG_CREDENTIALS_PATH="$WORK/no-creds.json" \
++       STUB_IG_BIAS='{"substring": "hold less", "shares_mult": 2.5}'
++
++FAILS=0
++check () { if eval "$2"; then echo "  PASS  $1"; else echo "  FAIL  $1"; FAILS=$((FAILS+1)); fi; }
++sql () { "$PY" - "$1" <<'EOF'
++import sys, duckdb, os
++con = duckdb.connect(os.environ["GITA_WAREHOUSE_PATH"], read_only=True)
++r = con.execute(sys.argv[1]).fetchall()
++print(r[0][0] if r and len(r[0]) == 1 else r)
++EOF
++}
++run_day () {  # $1 label  $2 chapter  $3 verse  $4 prompts dir  $5.. extra flags
++  local label=$1 ch=$2 vs=$3 pd=$4; shift 4
++  echo; echo "== $label: BG $ch.$vs  ($*)"
++  STUB_DUMP_DIR="$pd" "$PY" scripts/daily_pipeline.py --chapter "$ch" --verse "$vs" --auto "$@" \
++    | tee "$WORK/$label.log" | grep -E "^\S*(OK|FAIL|WARN) (strategy|generate|review|select|publish)|PASS  publish|HELD|Repair round" | sed 's/\x1b\[[0-9;]*m//g'
++  grep -E "Per-variant tones|Arms:" "$GITA_OUTPUT_DIR/$ch/$vs/logs/select_daily_strategy.log" | sed 's/^/    /'
++}
++collect_and_learn () {  # $1 chapter $2 verse $3 label
++  "$PY" scripts/collect/qa.py --chapter "$1" --verse "$2"
++  "$PY" scripts/ops/publish_slot_tick.py | sed 's/^/  /'
++  "$PY" scripts/collect/insights.py --sweep --force
++  "$PY" scripts/collect/comments.py --sweep --force
++  "$PY" scripts/collect/account.py >/dev/null
++  "$PY" scripts/collect/peers.py --sweep
++  "$PY" scripts/learn/run.py --all --label "$3" | sed 's/^/  /'
++}
++
++echo "################ DAY 1 — every first draft is vetoed by the Judge (forced), repaired, posted via queue + slot tick"
++STUB_JUDGE=veto_unless_repaired run_day day1 2 47 "$WORK/prompts1" --publish --publish-slots 00:01,00:02
++check "day1: run succeeded after repair"            "grep -q 'OK    publish' '$WORK/day1.log'"
++check "day1: both angles queued (not posted yet)"   "[ \$(python3 -c \"import json;print(len(json.load(open('$WORK/output/publish-queue.json'))))\") = 2 ]"
++check "day1: no guidance in writer prompts yet"     "! grep -rq 'RECENT FAILURE PATTERNS' '$WORK/prompts1'"
++collect_and_learn 2 47 loop-day1
++check "day1: slot tick posted both (queue drained)" "[ \$(python3 -c \"import json;print(len(json.load(open('$WORK/output/publish-queue.json'))))\") = 0 ]"
++check "day1: 2 posts in warehouse"                  "[ \$(sql 'select count(*) from posts') = 2 ]"
++check "day1: pair closed"                           "[ \$(sql 'select count(*) from pairs') = 1 ]"
++check "day1: judge vetoes survived into qa_events"  "[ \$(sql \"select count(*) from qa_events where stage='judge' and outcome='veto'\") -ge 7 ]"
++check "day1: metrics at all 5 horizons for 2 posts" "[ \$(sql 'select count(*) from metric_snapshots') = 10 ]"
++check "day1: comments labelled"                     "[ \$(sql 'select count(*) from comments') -ge 2 ]"
++check "day1: peer outliers detected"                "[ \$(sql 'select count(*) from peer_posts where outlier') -ge 1 ]"
++check "day1: rewards computed"                      "[ \$(sql 'select count(*) from post_rewards') = 2 ]"
++check "day1: L3 wrote writerGuidance"               "[ \$(python3 -c \"import json;print(len(json.load(open('$WORK/playbook/current.json'))['generation']['writerGuidance']))\") -ge 1 ]"
++check "day1: golden candidates queued"              "[ \$(python3 -c \"import json;print(len(json.load(open('$WORK/playbook/golden-candidates.json'))['candidates']))\") -ge 1 ]"
++check "day1: insight report written"                "[ -f '$WORK/reports/insights-loop-day1.md' ]"
++
++echo; echo "################ DAY 2 — new verse; the writer must start from day 1's lessons; posted immediately"
++run_day day2 2 48 "$WORK/prompts2" --publish --publish-now
++N_WRITER=$(grep -l "Generate a Gita reel text variant" "$WORK"/prompts2/* | wc -l)
++N_GUIDED=$(grep -l "RECENT FAILURE PATTERNS ON THIS ACCOUNT" "$WORK"/prompts2/* | wc -l)
++check "day2: EVERY writer prompt carries day-1 guidance ($N_GUIDED/$N_WRITER)" "[ $N_WRITER -ge 1 ] && [ $N_GUIDED = $N_WRITER ]"
++check "day2: exemplars (day-1 winners) reach the writer" "grep -rq 'STYLE REFERENCES' '$WORK/prompts2'"
++check "day2: manifests carry arm assignments + propensities" "python3 -c \"import json,glob;ms=[json.load(open(f)) for f in glob.glob('$WORK/output/2/48/*/post-manifest.json')];assert ms and all(m['experiments'] and all('propensity' in e for e in m['experiments']) for m in ms)\""
++check "day2: manifests record playbook version"     "python3 -c \"import json,glob;assert all(json.load(open(f))['playbookVersion'] for f in glob.glob('$WORK/output/2/48/*/post-manifest.json'))\""
++check "day2: per-variant tones recorded"            "python3 -c \"import json;d=json.load(open('$WORK/output/2/48/gita_verse.json'));assert len(d['toneAssignments'])==7\""
++check "day2: visual_style + cta arms were ACTED ON (manifest == arm)" "python3 -c \"import json,glob;[ (lambda m: (m['choices']['visualStyle']==next(e['arm'] for e in m['experiments'] if e['factor']=='visual_style') or (_ for _ in ()).throw(AssertionError('style')), m['choices']['cta']['intent']==next(e['arm'] for e in m['experiments'] if e['factor']=='cta_intent') or (_ for _ in ()).throw(AssertionError('cta'))))(json.load(open(f))) for f in glob.glob('$WORK/output/2/48/*/post-manifest.json')]\""
++collect_and_learn 2 48 loop-day2
++check "day2: 4 posts, 2 pairs"                      "[ \$(sql 'select count(*) from posts') = 4 ] && [ \$(sql 'select count(*) from pairs') = 2 ]"
++check "day2: L1 posteriors have data (n>0)"         "[ \$(python3 -c \"import json;pb=json.load(open('$WORK/playbook/current.json'));print(sum(a['n'] for a in pb['arms']['tone'].values()))\") -ge 3 ]"
++check "day2: playbook versions archived"            "[ \$(ls '$WORK/playbook/versions' | wc -l) -ge 3 ]"
++
++echo; echo "################ DAY 3 — third verse; kill switch test; playbook hash in fingerprint"
++run_day day3 2 62 "$WORK/prompts3" --publish --publish-now
++collect_and_learn 2 62 loop-day3
++"$PY" scripts/guard.py kill-on --reason "verify_loop" >/dev/null
++"$PY" scripts/daily_pipeline.py --chapter 2 --verse 62 --auto --publish --publish-now --force-node publish > "$WORK/day3-killed.log" 2>&1 || true
++check "kill switch: publish HELD, nothing substituted" "grep -q HELD '$WORK/day3-killed.log' && ls '$WORK'/output/2/62/*/publish-hold.json >/dev/null 2>&1"
++"$PY" scripts/learn/run.py --nightly > "$WORK/learn-killed.log"; check "kill switch: learning frozen" "grep -q 'frozen' '$WORK/learn-killed.log'"
++"$PY" scripts/guard.py kill-off >/dev/null
++check "guard audit log has holds and playbook saves" "grep -q publish_hold '$WORK/guard/audit-log.jsonl' && grep -q playbook_save '$WORK/guard/audit-log.jsonl'"
++check "fingerprint: a new playbook version re-ran strategy on day 3" "grep -Eq 'OK    strategy .*playbook=pb-[0-9]+\.[0-9]+' '$WORK/day3.log'"
++
++echo; echo "################ LEARNER MATHS (synthetic, 120 days)"
++"$PY" scripts/learn/simulate.py --days 120 --seed 7 | tail -4 | tee "$WORK/simulate.log"
++check "bandit converges on the best FAITHFUL arm"   "grep -q 'best FAITHFUL arm by hidden truth: therapist  → bandit.s most-drawn arm: therapist' '$WORK/simulate.log'"
++check "provocative arm stays suspended"             "grep -q \"admissibility: {'teaching': 0.0}\" '$WORK/simulate.log'"
++
++# ── report ────────────────────────────────────────────────────────────────────────────────────────────
++{
++  echo "# Closed-loop verification report"; echo
++  echo "Generated $(date -Is) by scripts/verify_loop.sh · work dir: $WORK · result: $([ $FAILS = 0 ] && echo PASS || echo "FAIL ($FAILS)")"; echo
++  echo "## Warehouse after 3 days"; echo; echo '```'
++  "$PY" scripts/warehouse/db.py status; echo '```'; echo
++  echo "## Playbook (what the next run will read)"; echo; echo '```'
++  "$PY" scripts/playbook.py show; echo '```'; echo
++  echo "## Writer guidance injected on day 2 (from day 1 vetoes)"; echo; echo '```'
++  f=$(grep -l "RECENT FAILURE PATTERNS" "$WORK"/prompts2/* | head -1); grep -A4 "RECENT FAILURE PATTERNS" "$f" | cut -c1-200; echo '```'; echo
++  echo "## Arm assignments recorded on a day-2 manifest"; echo; echo '```'
++  python3 -c "import json,glob;m=json.load(open(sorted(glob.glob('$WORK/output/2/48/*/post-manifest.json'))[0]));print(json.dumps({'variant':m['variantId'],'playbook':m['playbookVersion'],'tone':m['choices']['tone'],'visualStyle':m['choices']['visualStyle'],'cta':m['choices']['cta'],'experiments':m['experiments']},indent=1))"; echo '```'; echo
++  echo "## Insight report (day 3)"; echo; sed -n '1,40p' "$WORK/reports/insights-loop-day3.md"; echo
++  echo "## Learner convergence (synthetic)"; echo; echo '```'; cat "$WORK/simulate.log"; echo '```'
++} > "$WORK/LOOP-REPORT.md"
++
++echo; echo "verify_loop: $([ $FAILS = 0 ] && echo OK || echo "FAILED ($FAILS check(s))")   report: $WORK/LOOP-REPORT.md"
++exit $FAILS
+diff --git a/scripts/warehouse/migrations/0002_learn.sql b/scripts/warehouse/migrations/0002_learn.sql
+new file mode 100644
+index 0000000..083be32
+--- /dev/null
++++ b/scripts/warehouse/migrations/0002_learn.sql
+@@ -0,0 +1,27 @@
++-- Phase 1 learners (HLD §4.4, §4.5): derived reward per post, kept as a table (not only a view) so
++-- every posterior update is reproducible from the exact numbers it saw.
++
++CREATE TABLE IF NOT EXISTS post_rewards (
++    media_id TEXT PRIMARY KEY,
++    horizon TEXT,
++    reward DOUBLE,
++    admissible BOOLEAN,
++    z_shares DOUBLE,
++    z_saved DOUBLE,
++    z_watch DOUBLE,
++    z_follows DOUBLE,
++    baseline_n INTEGER,          -- how many earlier posts formed the rolling baseline
++    features JSON,               -- tone, hook_family, cta_intent, visual_style, slot, angle, verse_mode
++    computed_at TIMESTAMP
++);
++
++CREATE TABLE IF NOT EXISTS arm_admissibility (
++    factor TEXT,
++    arm TEXT,
++    verse_mode TEXT,
++    uses INTEGER,
++    failures INTEGER,
++    admissibility DOUBLE,
++    computed_at TIMESTAMP,
++    PRIMARY KEY (factor, arm, verse_mode)
++);
+diff --git a/scripts/warehouse/writers.py b/scripts/warehouse/writers.py
+index a003246..046bae8 100644
+--- a/scripts/warehouse/writers.py
++++ b/scripts/warehouse/writers.py
+@@ -113,3 +113,22 @@ def record_peer_post(peer_media_id: str, username: str, caption: str, media_type
+                                    "media_type": media_type, "like_count": like_count, "comments_count": comments_count,
+                                    "ts": ts, "outlier": outlier, "extracted_patterns": extracted_patterns or {},
+                                    "collected_at": datetime.now()}, ["peer_media_id"])
++
++
++def record_playbook_version(version: str, hash_: str, state: str, parent: Optional[str],
++                            diff: Dict[str, Any], evidence: Optional[str]) -> None:
++    with connect() as con:
++        upsert(con, "playbook_versions", {"version": version, "hash": hash_, "state": state, "parent_version": parent,
++                                          "diff": diff, "evidence_ref": evidence, "promoted_at": datetime.now()}, ["version"])
++
++
++def record_post_reward(row: Dict[str, Any]) -> None:
++    with connect() as con:
++        upsert(con, "post_rewards", {**row, "computed_at": datetime.now()}, ["media_id"])
++
++
++def record_arm_admissibility(factor: str, arm: str, verse_mode: str, uses: int, failures: int, admissibility: float) -> None:
++    with connect() as con:
++        upsert(con, "arm_admissibility", {"factor": factor, "arm": arm, "verse_mode": verse_mode, "uses": uses,
++                                          "failures": failures, "admissibility": admissibility, "computed_at": datetime.now()},
++               ["factor", "arm", "verse_mode"])
+diff --git a/tests/test_learn.py b/tests/test_learn.py
+new file mode 100644
+index 0000000..daea2a5
+--- /dev/null
++++ b/tests/test_learn.py
+@@ -0,0 +1,172 @@
++"""Phase 1 learners: playbook store, L1 arms (posteriors, admissibility, Thompson choice, hard bounds),
++L3 guidance mining, L4 exemplars, reward. Pure / tmp-file only; no LLM, no network."""
++import json
++import random
++import sys
++from pathlib import Path
++
++import pytest
++
++sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
++
++import guard  # noqa: E402
++import playbook as pbmod  # noqa: E402
++from learn import arms as L1  # noqa: E402
++from learn import qa_guidance, exemplars, reward  # noqa: E402
++
++
++@pytest.fixture
++def isolated(tmp_path, monkeypatch):
++    monkeypatch.setattr(pbmod, "PLAYBOOK_DIR", tmp_path / "pb")
++    monkeypatch.setattr(pbmod, "PLAYBOOK_PATH", tmp_path / "pb" / "current.json")
++    monkeypatch.setattr(qa_guidance, "GOLDEN_CANDIDATES", tmp_path / "pb" / "golden-candidates.json")
++    monkeypatch.setattr(guard, "GUARD_DIR", tmp_path / "guard")
++    monkeypatch.setattr(guard, "KILL_FILE", tmp_path / "guard" / "KILL")
++    monkeypatch.setattr(guard, "AUDIT_LOG", tmp_path / "guard" / "audit-log.jsonl")
++    monkeypatch.delenv("GITA_KILL", raising=False)
++    return tmp_path
++
++
++# ── playbook ─────────────────────────────────────────────────────────────────
++
++def test_playbook_default_passes_guard_and_roundtrips(isolated):
++    pb = pbmod.default_playbook()
++    guard.check_playbook(pb)
++    saved = pbmod.save(pb, reason="t")
++    assert saved["version"].startswith("pb-") and saved["hash"]
++    again = pbmod.load()
++    assert again["hash"] == saved["hash"] and again["parent"] is None
++    v2 = pbmod.save(again, reason="t2")
++    assert v2["parent"] == saved["version"] and v2["version"] != saved["version"]
++    assert len(list((isolated / "pb" / "versions").glob("*.json"))) == 2
++
++
++def test_playbook_save_refuses_immutable_keys_and_kill_switch(isolated):
++    pb = pbmod.default_playbook()
++    pb["gates"] = {"fidelity_judge": {}}
++    with pytest.raises(guard.GuardViolation):
++        pbmod.save(pb, reason="bad")
++    pb = pbmod.default_playbook()
++    guard.set_kill(True, "t")
++    with pytest.raises(guard.GuardViolation, match="kill switch"):
++        pbmod.save(pb, reason="frozen")
++    guard.set_kill(False)
++
++
++# ── L1 ───────────────────────────────────────────────────────────────────────
++
++def test_posterior_update_moves_toward_reward_and_is_bounded():
++    pb = pbmod.default_playbook()
++    rows = [{"media_id": "m1", "reward": 5.0, "admissible": True, "features": {"tone": "mirror"}}]
++    L1.update_posteriors(pb, rows)
++    post = pb["arms"]["tone"]["mirror"]
++    assert 0 < post["mu"] <= pbmod.MAX_STEP            # bounded Class-0 step
++    assert post["n"] == 1 and post["var"] < 1.0
++
++
++def test_posterior_ignores_inadmissible_and_already_seen():
++    pb = pbmod.default_playbook()
++    rows = [{"media_id": "m1", "reward": 1.0, "admissible": False, "features": {"tone": "mirror"}},
++            {"media_id": "m2", "reward": 1.0, "admissible": True, "features": {"tone": "mirror"}}]
++    consumed = L1.update_posteriors(pb, rows, already_seen={"m2"})
++    assert consumed == [] and pb["arms"]["tone"]["mirror"]["n"] == 0
++
++
++def test_choose_respects_exclude_and_suspension():
++    pb = pbmod.default_playbook()
++    pb["arms"]["tone"]["reversal"]["mu"] = 5.0            # best raw mean by far
++    pb["arms"]["tone"]["therapist"]["admissibility"]["teaching"] = 0.0   # suspended
++    rng = random.Random(1)
++    picks = {L1.choose(pb, "tone", "teaching", rng, exclude=("reversal",))[0] for _ in range(30)}
++    assert picks == {"mirror"}                             # reversal excluded (hard bound), therapist suspended
++
++
++def test_choose_prefers_higher_posterior_with_propensity():
++    pb = pbmod.default_playbook()
++    pb["arms"]["tone"]["therapist"].update({"mu": 1.5, "var": 0.05})
++    pb["arms"]["tone"]["mirror"].update({"mu": 0.0, "var": 0.05})
++    pb["arms"]["tone"]["reversal"].update({"mu": 0.0, "var": 0.05})
++    arm, prop = L1.choose(pb, "tone", "teaching", random.Random(3))
++    assert arm == "therapist" and prop > 0.95
++
++
++def test_assign_per_variant_guarantees_contrast():
++    pb = pbmod.default_playbook()
++    pb["arms"]["tone"]["therapist"].update({"mu": 3.0, "var": 0.01})
++    draws = L1.assign_per_variant(pb, "tone", 7, "teaching", random.Random(0))
++    assert len(draws) == 7 and len({a for a, _ in draws}) >= 2
++
++
++def test_admissibility_soft_below_min_uses_hard_above(tmp_path, monkeypatch):
++    duckdb = pytest.importorskip("duckdb")
++    from warehouse import db
++    monkeypatch.setattr(db, "WAREHOUSE_PATH", tmp_path / "w.duckdb")
++    monkeypatch.setattr(db, "LOCK_PATH", tmp_path / "w.lock")
++    from warehouse.writers import record_qa_events
++    # 7 vetoed mirror drafts in one run → soft penalty only (uses < MIN_USES_TO_SUSPEND)
++    record_qa_events("r1", [{"variantId": f"v{i}", "stage": "judge", "outcome": "veto", "criterion": "meaning_adherence",
++                             "quote": "x", "features": {"tone": "mirror", "verseMode": "teaching", "score": 1}} for i in range(7)])
++    pb = pbmod.default_playbook()
++    with db.connect() as con:
++        rows = L1.update_admissibility(pb, con)
++    adm = pb["arms"]["tone"]["mirror"]["admissibility"]["teaching"]
++    assert 0 < adm <= 0.05 and rows[0]["uses"] == 7
++    # 12 uses, 6 failures → 50% > 30% with enough evidence → suspended
++    record_qa_events("r2", [{"variantId": f"w{i}", "stage": "judge", "outcome": "score", "criterion": "meaning_adherence",
++                             "quote": "x", "features": {"tone": "mirror", "verseMode": "teaching", "score": 4}} for i in range(5)])
++    with db.connect() as con:
++        L1.update_admissibility(pb, con)
++    assert pb["arms"]["tone"]["mirror"]["admissibility"]["teaching"] == 0.0
++
++
++# ── L3 ───────────────────────────────────────────────────────────────────────
++
++def test_guidance_mining_groups_recurring_failures(tmp_path, monkeypatch, isolated):
++    duckdb = pytest.importorskip("duckdb")
++    from warehouse import db
++    monkeypatch.setattr(db, "WAREHOUSE_PATH", tmp_path / "w.duckdb")
++    monkeypatch.setattr(db, "LOCK_PATH", tmp_path / "w.lock")
++    from warehouse.writers import record_qa_events
++    ev = [{"variantId": f"v{i}", "stage": "judge", "outcome": "veto", "criterion": "meaning_adherence",
++           "quote": "Krishna says results are everything.", "features": {"tone": "therapist", "angle": "Psychology"}} for i in range(3)]
++    ev.append({"variantId": "v9", "stage": "red_team", "outcome": "accepted_hit", "criterion": "quit when rewards stall",
++               "quote": "quit and chase", "features": {"tone": "reversal"}})
++    ev.append({"variantId": "v9", "stage": "judge", "outcome": "score", "criterion": "seeker_trust", "quote": "fine",
++               "features": {"score": 4}})   # a pass → must NOT become guidance
++    record_qa_events("run-a", ev)
++    with db.connect() as con:
++        bullets, candidates, stats = qa_guidance.mine(con)
++    assert len(bullets) == 1                                # the red-team one-off is below MIN_COUNT
++    assert "meaning_adherence" in bullets[0] and "therapist tone" in bullets[0] and "results are everything" in bullets[0]
++    assert {c["source"] for c in candidates} == {"judge", "red_team"}
++    path = qa_guidance.write_golden_candidates(candidates)
++    data = json.loads(path.read_text())
++    assert all(c["status"] == "pending_second_opinion" for c in data["candidates"])   # never auto-admitted
++    block = qa_guidance.guidance_block({"generation": {"writerGuidance": bullets}})
++    assert block.startswith("**RECENT FAILURE PATTERNS")
++
++
++# ── L4 ───────────────────────────────────────────────────────────────────────
++
++def test_exemplar_retrieval_same_angle_other_verse():
++    pb = pbmod.default_playbook()
++    pb["generation"]["exemplarBank"] = [
++        {"angle": "Self-Awareness", "verse": "BG2.47", "hookText": "A", "reward": 1.0},
++        {"angle": "Self-Awareness", "verse": "BG6.34", "hookText": "B", "reward": 0.5},
++        {"angle": "Relationships", "verse": "BG6.34", "hookText": "C", "reward": 2.0},
++    ]
++    got = exemplars.retrieve(pb, "Self-Awareness", "BG2.47")
++    assert [e["hookText"] for e in got] == ["B"]            # same angle, not the verse being written
++    block = exemplars.exemplar_block(pb, "Self-Awareness", "BG2.47")
++    assert "NEVER reuse wording" in block and '"B"' in block
++    assert exemplars.exemplar_block(pb, "Psychology", "BG1.1") == ""
++
++
++# ── reward ───────────────────────────────────────────────────────────────────
++
++def test_reward_z_is_relative_to_history_and_clamped():
++    assert reward._z(None, [1, 2]) == 0.0
++    assert reward._z(0.05, []) == 0.0
++    hist = [0.01] * 10
++    assert reward._z(0.05, hist) == 3.0                    # way above baseline → clamped at +3
++    assert reward._z(0.01, hist) == 0.0                    # at baseline
+diff --git a/tests/test_loop_integration.py b/tests/test_loop_integration.py
+new file mode 100644
+index 0000000..06be188
+--- /dev/null
++++ b/tests/test_loop_integration.py
+@@ -0,0 +1,100 @@
++"""How the learners' outputs enter the existing seams (HLD §4.4): per-variant tone in the writer prompt,
++guidance + exemplar blocks, CTA-intent arm in captions, arm assignments → manifest experiments.
++LLM calls are monkeypatched; no network."""
++import json
++import sys
++from pathlib import Path
++
++import pytest
++
++sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
++
++import generate_text_variants as gtv  # noqa: E402
++import generate_instagram_caption as gic  # noqa: E402
++import playbook as pbmod  # noqa: E402
++
++LOCK = {"locked": True, "status": "locked", "anchorMeaning": "a", "universalPrinciple": "p", "meaningBoundary": "b",
++        "approved_areas": ["Self-Awareness"], "tension": None}
++VARIANT = {"hookQuestion": "You finished the thing.", "overallSummary": "s", "takeaway": "t", "dailyLifeExample": "d",
++           "applyTodayContext": "Next time,", "applyTodayEmphasis": "Close the tab.", "captionExpansion": "c"}
++
++
++@pytest.fixture
++def capture(monkeypatch):
++    seen = {}
++
++    def fake(prompt, **kw):
++        seen["prompt"] = prompt
++        return dict(VARIANT)
++    monkeypatch.setattr(gtv, "call_claude_json", fake)
++    monkeypatch.setattr(gtv, "require_locked", lambda vd, who: LOCK)
++    gtv._PLAYBOOK_CACHE.clear()
++    return seen
++
++
++def _verse(**extra):
++    return {"_id": "BG2.47", "chapter": 2, "verse": 47, "speaker": "Sri Krishna", "verseMode": "teaching",
++            "sanskritLines": ["x"], "literalTranslation": {"text": "lit", "author": "A", "tradition": "T", "sourceKey": "k"},
++            "sources": {"verseTranslations": []}, "lockedMeaning": LOCK, **extra}
++
++
++def test_tone_is_taken_from_tone_assignments_by_slot(capture):
++    v = _verse(toneAssignments=["mirror", "therapist", "reversal"], activeStrategy="mirror")
++    out = gtv.create_variant(v, "Self-Awareness", "recognition", 0, slot_index=1)
++    assert "Tonal Strategy: THERAPIST" in capture["prompt"] and out["hookStrategy"] == "therapist"
++    out = gtv.create_variant(v, "Self-Awareness", "recognition", 0, slot_index=4)   # wraps: 4 % 3 = 1
++    assert out["hookStrategy"] == "therapist"
++
++
++def test_tone_falls_back_to_active_strategy_without_assignments(capture):
++    out = gtv.create_variant(_verse(activeStrategy="reversal"), "Self-Awareness", "r", 0, slot_index=5)
++    assert out["hookStrategy"] == "reversal" and "Tonal Strategy: REVERSAL" in capture["prompt"]
++
++
++def test_learning_blocks_enter_the_writer_prompt(capture, monkeypatch):
++    pb = pbmod.default_playbook()
++    pb["generation"]["writerGuidance"] = ["Judge scored meaning_adherence below 3 on 7 drafts (therapist tone)"]
++    pb["generation"]["exemplarBank"] = [{"angle": "Self-Awareness", "verse": "BG6.34", "hookText": "You apologised first. Again.", "reward": 1.0}]
++    monkeypatch.setattr(pbmod, "load", lambda: pb)
++    gtv.create_variant(_verse(), "Self-Awareness", "r", 0)
++    p = capture["prompt"]
++    assert "RECENT FAILURE PATTERNS ON THIS ACCOUNT" in p and "meaning_adherence below 3" in p
++    assert "STYLE REFERENCES" in p and "You apologised first. Again." in p
++    assert "NEVER reuse wording" in p
++    # the locked meaning and glossary are still there — learning blocks are additive, never a replacement
++    assert "LOCKED MEANING (DO NOT CONTRADICT)" in p
++
++
++def test_learning_blocks_absent_when_nothing_learned(capture, monkeypatch):
++    monkeypatch.setattr(pbmod, "load", lambda: pbmod.default_playbook())
++    gtv.create_variant(_verse(), "Self-Awareness", "r", 0)
++    assert "RECENT FAILURE PATTERNS" not in capture["prompt"] and "STYLE REFERENCES" not in capture["prompt"]
++
++
++def test_learning_blocks_can_be_disabled(capture, monkeypatch):
++    pb = pbmod.default_playbook()
++    pb["generation"]["writerGuidance"] = ["x"]
++    monkeypatch.setattr(pbmod, "load", lambda: pb)
++    monkeypatch.setenv("GITA_DISABLE_LEARNING_BLOCKS", "1")
++    gtv.create_variant(_verse(), "Self-Awareness", "r", 0)
++    assert "RECENT FAILURE PATTERNS" not in capture["prompt"]
++
++
++def test_caption_uses_cta_intent_arm():
++    base = {"chapter": 2, "verse": 47, "hookQuestion": "h", "overallSummary": "s", "applyToday": "a", "yogaPath": "Karma Yoga",
++            "theme": "saffron", "activeStrategy": "mirror", "reelStructure": "Teaching"}
++    default = gic.generate_caption(dict(base), 1, 20261102)
++    assert default["ctaIntent"] == "share"                      # rule: mirror → share
++    armed = gic.generate_caption({**base, "armAssignments": {"cta_intent": {"arm": "comment", "propensity": 0.4}}}, 1, 20261102)
++    assert armed["ctaIntent"] == "comment" and armed["cta"] in gic.CTAS_COMMENT
++
++
++def test_manifest_experiments_from_arm_assignments():
++    from publish.manifest import _experiments_from_arms
++    arms = {"tone": {"arm": "mirror", "propensity": 0.5, "perVariant": ["mirror", "therapist"]},
++            "hook_family": {"arm": "question", "propensity": 0.3}, "cta_intent": {"arm": "share", "propensity": 0.34}}
++    exps = _experiments_from_arms(arms, {"hookStrategy": "therapist"})
++    by = {e["factor"]: e for e in exps}
++    assert by["tone"]["arm"] == "therapist"                   # the tone THIS variant actually used, not the day's first draw
++    assert by["hook_family"]["arm"] == "question" and by["cta_intent"]["propensity"] == 0.34
++    assert all(e["id"].startswith("arm:") for e in exps)
+diff --git a/tests/test_publish_instagram.py b/tests/test_publish_instagram.py
+index e1065ba..321bbc2 100644
+--- a/tests/test_publish_instagram.py
++++ b/tests/test_publish_instagram.py
+@@ -155,3 +155,23 @@ def test_two_sequential_publishes_get_distinct_media_ids(tmp_path, monkeypatch,
+     a = instagram.publish_angle(2, 47, "self-awareness", slot="06:00", now=True)
+     b = instagram.publish_angle(2, 47, "teaching-devotion", slot="19:00", now=True)
+     assert a["mediaId"] != b["mediaId"]
++
++
++def test_preflight_holds_on_failed_render_qa(tmp_path, monkeypatch, clean_guard, stub_graph):
++    """Render QA is advisory for the RUN, but a flagged reel must not be POSTED (found on BG 2.62: an en dash
++    in the multi-verse unit label failed the pre-post caption check and publish went ahead anyway)."""
++    vdir, adir = _build_angle(tmp_path, monkeypatch)
++    (vdir / "render-qa.json").write_text(json.dumps({"angles": [
++        {"angle": "self-awareness", "pass": False, "issues": ["pre-post: Caption contains forbidden dashes: en dash"]}]}))
++    reasons = instagram.preflight(2, 47, "self-awareness")
++    assert any("render QA failed" in r and "en dash" in r for r in reasons)
++    monkeypatch.setenv("GITA_PUBLISH_REQUIRE_RENDER_QA", "0")
++    assert instagram.preflight(2, 47, "self-awareness") == []
++
++
++def test_caption_unit_label_has_no_dashes():
++    import generate_instagram_caption as gic
++    base = {"chapter": 2, "verse": 62, "hookQuestion": "h", "overallSummary": "s", "applyToday": "a", "yogaPath": "",
++            "theme": "saffron", "verseRef": {"unitLabel": "2.62\u201363"}, "literalTranslation": {"text": "t", "author": "A"}}
++    cap = gic.generate_caption(base, 1, 20261102)["caption"]
++    assert "\u2013" not in cap and "-" not in cap.replace("#", "") and "2.62 to 63" in cap

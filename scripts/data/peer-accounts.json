@@ -1,0 +1,5 @@
+{
+  "_comment": "Watchlist for collect_peers.py (HLD §4.2, §4.5). Empty by default — decision 6 in the HLD (§13) is pending the owner's list of 30-50 comparable accounts. collect_peers.py no-ops gracefully while this is empty. Each entry: {username, niche}. Hashtags are capped by the Graph API to 30 distinct lookups per rolling 7 days (collect_peers enforces this; do not raise it without checking your quota).",
+  "accounts": [],
+  "hashtags": ["bhagavadgita", "gitawisdom", "krishnaconsciousness", "karmayoga", "spiritualreels"]
+}

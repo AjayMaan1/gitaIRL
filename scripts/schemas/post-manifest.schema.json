@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "post-manifest",
+  "description": "HLD-AUTONOMOUS-REEL-ENGINE.md §5.1. One per posted (or publish-attempted) angle. Built by scripts/publish/manifest.py, validated before upload. A manifest that fails validation blocks publishing.",
+  "type": "object",
+  "required": ["schema", "platform", "slot", "verse", "chapter", "variantId", "textHash", "certificateHash", "choices", "qa"],
+  "properties": {
+    "schema": {"const": "post-manifest/1"},
+    "mediaId": {"type": ["string", "null"]},
+    "permalink": {"type": ["string", "null"]},
+    "platform": {"type": "string", "enum": ["instagram", "youtube"]},
+    "postedAt": {"type": ["string", "null"]},
+    "slot": {"type": "string"},
+    "pairId": {"type": ["string", "null"]},
+    "pairOrder": {"type": ["integer", "null"]},
+    "verse": {"type": "string"},
+    "chapter": {"type": "integer"},
+    "famous": {"type": "boolean"},
+    "hazard": {"type": "boolean"},
+    "verseMode": {"type": "string"},
+    "lockStatus": {"type": "string"},
+    "variantId": {"type": "string"},
+    "textHash": {"type": "string"},
+    "certificateHash": {"type": "string"},
+    "playbookVersion": {"type": ["string", "null"]},
+    "playbookHash": {"type": ["string", "null"]},
+    "experiments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "factor", "arm", "propensity"],
+        "properties": {
+          "id": {"type": "string"},
+          "factor": {"type": "string"},
+          "arm": {"type": "string"},
+          "propensity": {"type": "number", "minimum": 0, "maximum": 1}
+        }
+      }
+    },
+    "choices": {
+      "type": "object",
+      "required": ["angle", "tone", "hookType", "structure", "durationSec"],
+      "properties": {
+        "angle": {"type": "string"},
+        "tone": {"type": "string"},
+        "hookType": {"type": "string"},
+        "hookFamily": {"type": ["string", "null"]},
+        "hookChars": {"type": ["integer", "null"]},
+        "hookWords": {"type": ["integer", "null"]},
+        "structure": {"type": "string"},
+        "reelFlow": {"type": "array", "items": {"type": "string"}},
+        "durationSec": {"type": "number"},
+        "visualStyle": {"type": ["string", "null"]},
+        "krishnaTradition": {"type": ["string", "null"]},
+        "imageProviders": {"type": "object"},
+        "audio": {"type": ["string", "null"]},
+        "cta": {"type": "object"},
+        "hashtagSet": {"type": ["string", "null"]},
+        "pinnedCommentType": {"type": ["string", "null"]},
+        "coverSource": {"type": ["string", "null"]}
+      }
+    },
+    "qa": {
+      "type": "object",
+      "properties": {
+        "repairRounds": {"type": ["integer", "null"]},
+        "judgeScores": {"type": "object"},
+        "redTeamRefuted": {"type": ["integer", "null"]},
+        "imageQaRejected": {"type": ["integer", "null"]},
+        "verseFit": {"type": ["integer", "null"]},
+        "rankPct": {"type": ["number", "null"]}
+      }
+    }
+  },
+  "additionalProperties": true
+}

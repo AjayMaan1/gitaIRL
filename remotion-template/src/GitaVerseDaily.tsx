@@ -21,7 +21,7 @@ import { VerseStampSlide } from "./components/VerseStampSlide";
 import { EnglishSlide } from "./components/EnglishSlide";
 import { VIDEO_CONFIG, KenBurnsDirection } from "./config";
 import { toDevanagariNumerals, buildSlideOverlay } from "./utils";
-import { FilmGrainOverlay } from "./components/FilmGrainOverlay";
+import { FilmGrainOverlayTiled as FilmGrainOverlay } from "./components/FilmGrainOverlayTiled"; // pre-rendered grain tile (see PERFORMANCE-PLAN R4)
 import { VignetteOverlay } from "./components/VignetteOverlay";
 import { AmbientLightOverlay } from "./components/AmbientLightOverlay";
 import { FloatingMotes } from "./components/FloatingMotes";
@@ -504,8 +504,13 @@ const SlideRenderer: React.FC<{
             chapter={props.chapter}
             verse={props.verse}
             chapterMeaning={props.chapterMeaning}
+            chapterNameEnglish={props.chapterNameEnglish}
             yogaPath={props.yogaPath}
             sanskritLines={props.sanskritLines}
+            literalTranslation={props.literalTranslation}
+            unitLabel={props.verseRef?.unitLabel}
+            speaker={props.speaker}
+            speakerRole={props.speakerRole}
             overallSummary={props.overallSummary}
             theme={theme}
             fps={fps}
@@ -564,7 +569,9 @@ const SlideRenderer: React.FC<{
           <VerseStampSlide
             chapter={props.chapter}
             verse={props.verse}
-            sanskritLine={props.sanskritLines?.[1]}
+            unitLabel={props.verseRef?.unitLabel}
+            sanskritLine={props.sanskritLines?.[0]}
+            literalTranslation={props.literalTranslation}
             applyToday={props.applyToday}
             theme={theme}
           />

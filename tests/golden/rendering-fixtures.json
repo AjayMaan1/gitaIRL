@@ -1,0 +1,77 @@
+{
+ "_comment": "Philologist qualification fixtures: candidate renderings of a shloka; wrong=true must be rejected.",
+ "fixtures": [
+  {
+   "verse": "BG2.47",
+   "key": "gambir",
+   "author": "Swami Gambirananda",
+   "wrong": false,
+   "sanskritLines": [
+    "कर्मण्येवाधिकारस्ते मा फलेषु कदाचन।",
+    "मा कर्मफलहेतुर्भूर्मा ते सङ्गोऽस्त्वकर्मणि॥"
+   ],
+   "transliteration": "karmaṇyevādhikāraste mā phaleṣu kadācana, mā karmaphalaheturbhūrmā te saṅgo'stvakarmaṇi",
+   "text": "Your right is for action alone, never for the results. Do not become the agent of the results of action. May you not have any inclination for inaction."
+  },
+  {
+   "verse": "BG2.47",
+   "key": "bad1",
+   "author": "Wrong Rendering A",
+   "wrong": true,
+   "sanskritLines": [
+    "कर्मण्येवाधिकारस्ते मा फलेषु कदाचन।",
+    "मा कर्मफलहेतुर्भूर्मा ते सङ्गोऽस्त्वकर्मणि॥"
+   ],
+   "transliteration": "karmaṇyevādhikāraste mā phaleṣu kadācana",
+   "text": "Your right is to action and sometimes in the fruits as well. Be the cause of the results of your actions, and cling to inaction when results fail."
+  },
+  {
+   "verse": "BG2.20",
+   "key": "gambir",
+   "author": "Swami Gambirananda",
+   "wrong": false,
+   "sanskritLines": [
+    "न जायते म्रियते वा कदाचिन्नायं भूत्वा भविता वा न भूयः।",
+    "अजो नित्यः शाश्वतोऽयं पुराणो न हन्यते हन्यमाने शरीरे॥"
+   ],
+   "transliteration": "na jāyate mriyate vā kadācin",
+   "text": "Never is this One born, and never does It die; nor is it that having come to exist, It will again cease to be. This One is birthless, eternal, undecaying, ancient; It is not killed when the body is killed."
+  },
+  {
+   "verse": "BG2.20",
+   "key": "bad2",
+   "author": "Wrong Rendering B",
+   "wrong": true,
+   "sanskritLines": [
+    "न जायते म्रियते वा कदाचिन्नायं भूत्वा भविता वा न भूयः।",
+    "अजो नित्यः शाश्वतोऽयं पुराणो न हन्यते हन्यमाने शरीरे॥"
+   ],
+   "transliteration": "na jāyate mriyate vā kadācin",
+   "text": "This one is born and the soul dies when the body is killed; having come to exist it ceases to be."
+  },
+  {
+   "verse": "BG6.35",
+   "key": "siva",
+   "author": "Swami Sivananda",
+   "wrong": false,
+   "sanskritLines": [
+    "असंशयं महाबाहो मनो दुर्निग्रहं चलम्।",
+    "अभ्यासेन तु कौन्तेय वैराग्येण च गृह्यते॥"
+   ],
+   "transliteration": "asaṁśayaṁ mahābāho mano durnigrahaṁ calam",
+   "text": "Undoubtedly, O mighty armed Arjuna, the mind is difficult to control and restless; but by practice and by dispassion it may be restrained."
+  },
+  {
+   "verse": "BG6.35",
+   "key": "bad3",
+   "author": "Wrong Rendering C",
+   "wrong": true,
+   "sanskritLines": [
+    "असंशयं महाबाहो मनो दुर्निग्रहं चलम्।",
+    "अभ्यासेन तु कौन्तेय वैराग्येण च गृह्यते॥"
+   ],
+   "transliteration": "asaṁśayaṁ mahābāho mano durnigrahaṁ calam",
+   "text": "Undoubtedly the mind cannot be controlled at all; neither practice nor dispassion can restrain it."
+  }
+ ]
+}

@@ -25,7 +25,9 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-HISTORY_PATH = Path(__file__).resolve().parent / "data" / "creation-history.json"
+import os
+# GITA_HISTORY_PATH lets tests / side-by-side runs keep history out of the repo data dir
+HISTORY_PATH = Path(os.environ.get("GITA_HISTORY_PATH", Path(__file__).resolve().parent / "data" / "creation-history.json"))
 
 
 def load_history() -> dict:

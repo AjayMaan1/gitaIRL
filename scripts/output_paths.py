@@ -13,12 +13,14 @@ Angle names are slugified: "Career/Professional" -> "career-professional"
 """
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import List, Optional, Tuple
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-OUTPUT_DIR = PROJECT_ROOT / "output"
+# GITA_OUTPUT_DIR lets tests and side-by-side runs redirect all artifacts.
+OUTPUT_DIR = Path(os.environ.get("GITA_OUTPUT_DIR", PROJECT_ROOT / "output")).resolve()
 LATEST_VERSE_FILE = OUTPUT_DIR / "latest_gita_verse.json"
 
 

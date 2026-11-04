@@ -1,0 +1,1273 @@
+{
+ "_comment": "Glossary v2 (Phase 2, G8). 'allowed' renderings may be used in viewer-facing text; 'disallowed' renderings are hard lint failures; 'renderings' gives per-tradition phrasing: a tradition-specific rendering is allowed only when the literal translation's tradition matches or the tradition is named in the text. The Sanskrit term may appear inline only with a gloss in the same sentence.",
+ "version": 2,
+ "terms": {
+  "atman": {
+   "devanagari": "आत्मन्",
+   "allowed": [
+    "the Self",
+    "the eternal Self",
+    "the self within",
+    "the soul (atman)",
+    "the one who dwells in the body"
+   ],
+   "disallowed": [
+    "your spirit guide",
+    "soul energy",
+    "higher vibration",
+    "ghost",
+    "inner child"
+   ],
+   "gloss": "the indwelling Self; unborn, undying, not body or mind",
+   "renderings": {
+    "Advaita": [
+     "the Self",
+     "the one Self"
+    ],
+    "Vishishtadvaita": [
+     "the individual self",
+     "the self, a mode of the Lord"
+    ],
+    "Gaudiya": [
+     "the soul",
+     "the spirit soul"
+    ]
+   }
+  },
+  "brahman": {
+   "devanagari": "ब्रह्मन्",
+   "allowed": [
+    "Brahman",
+    "the Absolute",
+    "the ultimate reality",
+    "the Supreme"
+   ],
+   "disallowed": [
+    "the universe's energy",
+    "the force",
+    "Brahmin",
+    "Brahma",
+    "source energy"
+   ],
+   "gloss": "the Absolute reality (not the creator deity Brahma, not the brahmin caste)",
+   "renderings": {
+    "Advaita": [
+     "the Absolute, non-dual"
+    ],
+    "Vishishtadvaita": [
+     "the Supreme Person, Narayana"
+    ],
+    "Gaudiya": [
+     "the impersonal effulgence of Krishna"
+    ]
+   }
+  },
+  "paramatman": {
+   "devanagari": "परमात्मन्",
+   "allowed": [
+    "the Supreme Self",
+    "the inner controller",
+    "the Lord within"
+   ],
+   "disallowed": [
+    "your higher self",
+    "the universe inside you"
+   ],
+   "gloss": "the Supreme Self dwelling in all beings"
+  },
+  "ishvara": {
+   "devanagari": "ईश्वर",
+   "allowed": [
+    "the Lord",
+    "God",
+    "the Supreme Lord",
+    "Ishvara"
+   ],
+   "disallowed": [
+    "the universe",
+    "source energy",
+    "higher power vibes",
+    "the algorithm"
+   ],
+   "gloss": "the Lord, the controller"
+  },
+  "bhagavan": {
+   "devanagari": "भगवान्",
+   "allowed": [
+    "the Blessed Lord",
+    "the Lord",
+    "Bhagavan",
+    "Krishna"
+   ],
+   "disallowed": [
+    "the man upstairs",
+    "the divine energy"
+   ],
+   "gloss": "the one possessing all excellences; title of Krishna in the Gita"
+  },
+  "purusha": {
+   "devanagari": "पुरुष",
+   "allowed": [
+    "the Person",
+    "the conscious Self",
+    "spirit",
+    "purusha"
+   ],
+   "disallowed": [
+    "a man",
+    "the masculine",
+    "alpha"
+   ],
+   "gloss": "the conscious principle, the knower"
+  },
+  "purushottama": {
+   "devanagari": "पुरुषोत्तम",
+   "allowed": [
+    "the Supreme Person",
+    "the highest Self",
+    "Purushottama"
+   ],
+   "disallowed": [
+    "the best man",
+    "superhero"
+   ],
+   "gloss": "the Supreme Person beyond the perishable and the imperishable (Ch 15)"
+  },
+  "prakriti": {
+   "devanagari": "प्रकृति",
+   "allowed": [
+    "nature",
+    "material nature",
+    "prakriti"
+   ],
+   "disallowed": [
+    "mother earth",
+    "the environment",
+    "your personality"
+   ],
+   "gloss": "primal nature, the field of all change"
+  },
+  "maya": {
+   "devanagari": "माया",
+   "allowed": [
+    "maya",
+    "illusion",
+    "the divine power of appearance"
+   ],
+   "disallowed": [
+    "the matrix",
+    "fake news",
+    "a lie",
+    "simulation"
+   ],
+   "gloss": "the power by which the real appears otherwise"
+  },
+  "jiva": {
+   "devanagari": "जीव",
+   "allowed": [
+    "the individual self",
+    "the embodied self",
+    "the living being"
+   ],
+   "disallowed": [
+    "the ego",
+    "your personality",
+    "your brand"
+   ],
+   "gloss": "the individual embodied self (dehin)"
+  },
+  "deha": {
+   "devanagari": "देह",
+   "allowed": [
+    "the body",
+    "this body",
+    "the embodied"
+   ],
+   "disallowed": [
+    "the meat suit",
+    "the vessel for your energy"
+   ],
+   "gloss": "the body, the field the Self wears"
+  },
+  "kshetra": {
+   "devanagari": "क्षेत्र",
+   "allowed": [
+    "the field",
+    "the body as field"
+   ],
+   "disallowed": [
+    "the battlefield of life (as translation)",
+    "your territory"
+   ],
+   "gloss": "the field (body and its modifications) known by the knower (kshetrajna)"
+  },
+  "kshetrajna": {
+   "devanagari": "क्षेत्रज्ञ",
+   "allowed": [
+    "the knower of the field",
+    "the knower"
+   ],
+   "disallowed": [
+    "the observer self (pop)",
+    "the witness energy"
+   ],
+   "gloss": "the conscious knower of the field"
+  },
+  "sakshi": {
+   "devanagari": "साक्षी",
+   "allowed": [
+    "the witness",
+    "the witnessing Self"
+   ],
+   "disallowed": [
+    "witness energy",
+    "the observer from quantum physics"
+   ],
+   "gloss": "the Self as unattached witness"
+  },
+  "avatara": {
+   "devanagari": "अवतार",
+   "allowed": [
+    "descent",
+    "avatar (descent of the Lord)",
+    "incarnation"
+   ],
+   "disallowed": [
+    "avatar (profile picture)",
+    "reincarnation of a celebrity"
+   ],
+   "gloss": "the Lord's descent into the world (Ch 4)"
+  },
+  "lila": {
+   "devanagari": "लीला",
+   "allowed": [
+    "divine play",
+    "the Lord's play"
+   ],
+   "disallowed": [
+    "a game",
+    "just for fun",
+    "prank"
+   ],
+   "gloss": "the Lord's sportive activity"
+  },
+  "indriya": {
+   "devanagari": "इन्द्रिय",
+   "allowed": [
+    "the senses",
+    "sense organs"
+   ],
+   "disallowed": [
+    "your energy centres",
+    "chakras"
+   ],
+   "gloss": "the senses"
+  },
+  "manas": {
+   "devanagari": "मनस्",
+   "allowed": [
+    "the mind",
+    "the thinking mind"
+   ],
+   "disallowed": [
+    "the brain",
+    "your headspace"
+   ],
+   "gloss": "the mind, the organ of thought and feeling"
+  },
+  "buddhi": {
+   "devanagari": "बुद्धि",
+   "allowed": [
+    "intellect",
+    "discernment",
+    "judgement",
+    "the discerning mind",
+    "resolve"
+   ],
+   "disallowed": [
+    "intuition",
+    "gut feeling",
+    "vibe",
+    "IQ"
+   ],
+   "gloss": "the faculty of discernment and resolve"
+  },
+  "ahankara": {
+   "devanagari": "अहङ्कार",
+   "allowed": [
+    "the ego",
+    "the sense of I",
+    "I-making"
+   ],
+   "disallowed": [
+    "narcissism",
+    "your ego (pop insult)",
+    "self-esteem"
+   ],
+   "gloss": "the sense of a separate doer"
+  },
+  "chitta": {
+   "devanagari": "चित्त",
+   "allowed": [
+    "the mind-stuff",
+    "the mind",
+    "consciousness (chitta)"
+   ],
+   "disallowed": [
+    "subconscious",
+    "the cloud"
+   ],
+   "gloss": "the field of mind that holds impressions"
+  },
+  "guna": {
+   "devanagari": "गुण",
+   "allowed": [
+    "guna",
+    "quality",
+    "the three qualities of nature",
+    "mode of nature",
+    "strand of nature"
+   ],
+   "disallowed": [
+    "mood",
+    "aura",
+    "vibe",
+    "energy level",
+    "personality type"
+   ],
+   "gloss": "sattva, rajas, tamas: the three constituents of prakriti"
+  },
+  "sattva": {
+   "devanagari": "सत्त्व",
+   "allowed": [
+    "sattva",
+    "clarity",
+    "lucidity",
+    "the quality of light"
+   ],
+   "disallowed": [
+    "good vibes",
+    "positive energy",
+    "being chill"
+   ],
+   "gloss": "the guna of clarity and balance"
+  },
+  "rajas": {
+   "devanagari": "रजस्",
+   "allowed": [
+    "rajas",
+    "restlessness",
+    "passion",
+    "the quality of activity"
+   ],
+   "disallowed": [
+    "hustle",
+    "high energy",
+    "being extra"
+   ],
+   "gloss": "the guna of activity and craving"
+  },
+  "tamas": {
+   "devanagari": "तमस्",
+   "allowed": [
+    "tamas",
+    "inertia",
+    "dullness",
+    "the quality of darkness"
+   ],
+   "disallowed": [
+    "laziness (as insult)",
+    "depression",
+    "low vibration"
+   ],
+   "gloss": "the guna of inertia and delusion"
+  },
+  "smriti": {
+   "devanagari": "स्मृति",
+   "allowed": [
+    "memory",
+    "recollection",
+    "remembrance of what one knows"
+   ],
+   "disallowed": [
+    "your memory palace",
+    "nostalgia"
+   ],
+   "gloss": "memory, especially of the teaching (2.63)"
+  },
+  "viveka": {
+   "devanagari": "विवेक",
+   "allowed": [
+    "discernment",
+    "discrimination between the real and the unreal"
+   ],
+   "disallowed": [
+    "being judgemental",
+    "critical thinking (pop)"
+   ],
+   "gloss": "discernment"
+  },
+  "karma": {
+   "devanagari": "कर्म",
+   "allowed": [
+    "karma",
+    "action",
+    "work",
+    "deeds",
+    "action and its consequence"
+   ],
+   "disallowed": [
+    "payback",
+    "what goes around comes around",
+    "cosmic revenge",
+    "bad luck",
+    "karma points"
+   ],
+   "gloss": "action; also the results that actions set in motion"
+  },
+  "akarma": {
+   "devanagari": "अकर्म",
+   "allowed": [
+    "inaction",
+    "actionlessness",
+    "non-action"
+   ],
+   "disallowed": [
+    "laziness",
+    "doing nothing at all"
+   ],
+   "gloss": "inaction; in 4.18 the actionlessness within action"
+  },
+  "vikarma": {
+   "devanagari": "विकर्म",
+   "allowed": [
+    "wrong action",
+    "forbidden action"
+   ],
+   "disallowed": [
+    "bad karma",
+    "sin (pop)"
+   ],
+   "gloss": "prohibited or wrong action"
+  },
+  "karmaphala": {
+   "devanagari": "कर्मफल",
+   "allowed": [
+    "the fruit of action",
+    "the result of action",
+    "outcome"
+   ],
+   "disallowed": [
+    "your reward",
+    "what you deserve",
+    "manifestation"
+   ],
+   "gloss": "the fruit/result of action"
+  },
+  "phala": {
+   "devanagari": "फल",
+   "allowed": [
+    "fruit",
+    "result",
+    "outcome",
+    "reward"
+   ],
+   "disallowed": [
+    "manifestation",
+    "abundance",
+    "blessings you attract"
+   ],
+   "gloss": "fruit of action"
+  },
+  "adhikara": {
+   "devanagari": "अधिकार",
+   "allowed": [
+    "right",
+    "claim",
+    "authority",
+    "jurisdiction",
+    "your part"
+   ],
+   "disallowed": [
+    "permission from the universe",
+    "entitlement",
+    "privilege"
+   ],
+   "gloss": "the sphere in which one has a claim: the act, not its fruit"
+  },
+  "nishkama": {
+   "devanagari": "निष्काम",
+   "allowed": [
+    "desireless",
+    "without craving for results",
+    "selfless"
+   ],
+   "disallowed": [
+    "not caring",
+    "apathetic",
+    "detached (cold)"
+   ],
+   "gloss": "free of desire for the fruit"
+  },
+  "lokasangraha": {
+   "devanagari": "लोकसंग्रह",
+   "allowed": [
+    "the welfare of the world",
+    "holding the world together",
+    "for the good of all"
+   ],
+   "disallowed": [
+    "networking",
+    "community building (pop)"
+   ],
+   "gloss": "acting for the maintenance and welfare of the world (3.20)"
+  },
+  "svabhava": {
+   "devanagari": "स्वभाव",
+   "allowed": [
+    "one's own nature",
+    "innate nature",
+    "inborn disposition"
+   ],
+   "disallowed": [
+    "your personality type",
+    "your brand",
+    "your zodiac"
+   ],
+   "gloss": "one's inherent nature"
+  },
+  "yajna": {
+   "devanagari": "यज्ञ",
+   "allowed": [
+    "sacrifice",
+    "offering",
+    "yajna",
+    "sacred offering"
+   ],
+   "disallowed": [
+    "hustle",
+    "grind",
+    "giving up things",
+    "self-sacrifice (martyrdom)"
+   ],
+   "gloss": "sacrifice, offering; action performed as offering"
+  },
+  "tapas": {
+   "devanagari": "तपस्",
+   "allowed": [
+    "austerity",
+    "discipline",
+    "tapas",
+    "inner heat of discipline"
+   ],
+   "disallowed": [
+    "punishing yourself",
+    "a cleanse",
+    "no-pain-no-gain"
+   ],
+   "gloss": "austerity, disciplined effort"
+  },
+  "dana": {
+   "devanagari": "दान",
+   "allowed": [
+    "giving",
+    "charity",
+    "gift"
+   ],
+   "disallowed": [
+    "donation for clout",
+    "tipping"
+   ],
+   "gloss": "giving, charity (17.20–22)"
+  },
+  "dharma": {
+   "devanagari": "धर्म",
+   "allowed": [
+    "dharma",
+    "duty",
+    "one's own duty",
+    "what is right",
+    "righteous order"
+   ],
+   "disallowed": [
+    "religion",
+    "karma",
+    "destiny",
+    "your passion",
+    "your purpose brand"
+   ],
+   "gloss": "that which upholds; one's rightful role and the moral order"
+  },
+  "svadharma": {
+   "devanagari": "स्वधर्म",
+   "allowed": [
+    "one's own duty",
+    "one's own dharma",
+    "the duty that is yours"
+   ],
+   "disallowed": [
+    "your passion",
+    "your career path",
+    "your calling (pop)",
+    "your lane"
+   ],
+   "gloss": "one's own dharma, according to nature and station (3.35, 18.47)"
+  },
+  "adharma": {
+   "devanagari": "अधर्म",
+   "allowed": [
+    "unrighteousness",
+    "what is against dharma"
+   ],
+   "disallowed": [
+    "bad vibes",
+    "toxicity",
+    "evil (cartoon)"
+   ],
+   "gloss": "the opposite of dharma"
+  },
+  "papa": {
+   "devanagari": "पाप",
+   "allowed": [
+    "wrongdoing",
+    "demerit",
+    "evil deed",
+    "sin (papa)"
+   ],
+   "disallowed": [
+    "original sin",
+    "damnation",
+    "bad karma points"
+   ],
+   "gloss": "demerit, wrong action and its stain"
+  },
+  "punya": {
+   "devanagari": "पुण्य",
+   "allowed": [
+    "merit",
+    "good deed",
+    "merit (punya)"
+   ],
+   "disallowed": [
+    "good karma points",
+    "blessings",
+    "karma credit"
+   ],
+   "gloss": "merit"
+  },
+  "ahimsa": {
+   "devanagari": "अहिंसा",
+   "allowed": [
+    "non-harming",
+    "non-violence",
+    "ahimsa"
+   ],
+   "disallowed": [
+    "passivity",
+    "being a pushover",
+    "veganism (as translation)"
+   ],
+   "gloss": "non-injury"
+  },
+  "satya": {
+   "devanagari": "सत्य",
+   "allowed": [
+    "truth",
+    "truthfulness"
+   ],
+   "disallowed": [
+    "your truth",
+    "speaking your truth",
+    "authenticity (pop)"
+   ],
+   "gloss": "truth, truthfulness"
+  },
+  "kshama": {
+   "devanagari": "क्षमा",
+   "allowed": [
+    "forgiveness",
+    "forbearance",
+    "patience"
+   ],
+   "disallowed": [
+    "letting people walk over you",
+    "ghosting"
+   ],
+   "gloss": "forbearance"
+  },
+  "varna": {
+   "devanagari": "वर्ण",
+   "allowed": [
+    "the four orders",
+    "varna",
+    "division of qualities and work (guna-karma)"
+   ],
+   "disallowed": [
+    "caste by birth",
+    "race",
+    "class system endorsement"
+   ],
+   "gloss": "the four orders, distributed by quality and work (4.13); never birth-caste in the Gita's own words"
+  },
+  "daivi sampad": {
+   "devanagari": "दैवी सम्पद्",
+   "allowed": [
+    "divine qualities",
+    "godly endowment"
+   ],
+   "disallowed": [
+    "good people",
+    "the light side",
+    "high vibration people"
+   ],
+   "gloss": "the divine endowment of qualities (16.1–3)"
+  },
+  "asuri sampad": {
+   "devanagari": "आसुरी सम्पद्",
+   "allowed": [
+    "demonic qualities",
+    "the ungodly disposition"
+   ],
+   "disallowed": [
+    "toxic people",
+    "narcissists",
+    "your enemies",
+    "evil people"
+   ],
+   "gloss": "the demonic endowment of qualities; describes tendencies, not a list of people to cut off (16.4–20)"
+  },
+  "yoga": {
+   "devanagari": "योग",
+   "allowed": [
+    "yoga",
+    "union",
+    "discipline",
+    "the path",
+    "steadiness"
+   ],
+   "disallowed": [
+    "yoga class",
+    "stretching",
+    "workout",
+    "flow state (as translation)"
+   ],
+   "gloss": "union, discipline, skilful steadiness"
+  },
+  "karma yoga": {
+   "devanagari": "कर्मयोग",
+   "allowed": [
+    "karma yoga",
+    "the yoga of action",
+    "the path of selfless action"
+   ],
+   "disallowed": [
+    "productivity",
+    "work ethic",
+    "hustle culture"
+   ],
+   "gloss": "the discipline of action without attachment to fruit"
+  },
+  "jnana yoga": {
+   "devanagari": "ज्ञानयोग",
+   "allowed": [
+    "jnana yoga",
+    "the yoga of knowledge",
+    "the path of knowledge"
+   ],
+   "disallowed": [
+    "being smart",
+    "reading books",
+    "intellectualism"
+   ],
+   "gloss": "the discipline of knowledge"
+  },
+  "bhakti yoga": {
+   "devanagari": "भक्तियोग",
+   "allowed": [
+    "bhakti yoga",
+    "the yoga of devotion",
+    "the path of devotion"
+   ],
+   "disallowed": [
+    "fandom",
+    "positive thinking",
+    "manifesting"
+   ],
+   "gloss": "the discipline of loving devotion"
+  },
+  "dhyana": {
+   "devanagari": "ध्यान",
+   "allowed": [
+    "meditation",
+    "dhyana",
+    "contemplation"
+   ],
+   "disallowed": [
+    "mindfulness app",
+    "zoning out",
+    "manifesting"
+   ],
+   "gloss": "meditation"
+  },
+  "samadhi": {
+   "devanagari": "समाधि",
+   "allowed": [
+    "absorption",
+    "samadhi",
+    "steady absorption"
+   ],
+   "disallowed": [
+    "flow state",
+    "being in the zone",
+    "trance"
+   ],
+   "gloss": "complete absorption of the mind"
+  },
+  "abhyasa": {
+   "devanagari": "अभ्यास",
+   "allowed": [
+    "practice",
+    "steady practice",
+    "repeated practice"
+   ],
+   "disallowed": [
+    "grind",
+    "habit stacking",
+    "reps"
+   ],
+   "gloss": "steady repeated practice (6.35)"
+  },
+  "vairagya": {
+   "devanagari": "वैराग्य",
+   "allowed": [
+    "dispassion",
+    "non-attachment",
+    "detachment from craving"
+   ],
+   "disallowed": [
+    "not caring",
+    "emotional unavailability",
+    "minimalism",
+    "detox"
+   ],
+   "gloss": "dispassion toward objects (6.35)"
+  },
+  "samatva": {
+   "devanagari": "समत्व",
+   "allowed": [
+    "evenness",
+    "equanimity",
+    "sameness in success and failure"
+   ],
+   "disallowed": [
+    "being unbothered",
+    "stoicism (pop)",
+    "numbness"
+   ],
+   "gloss": "evenness of mind; 'samatvam yoga uchyate' (2.48)"
+  },
+  "sthitaprajna": {
+   "devanagari": "स्थितप्रज्ञ",
+   "allowed": [
+    "one of steady wisdom",
+    "the steady minded",
+    "the person of settled insight"
+   ],
+   "disallowed": [
+    "unbothered",
+    "stoic king",
+    "emotionless",
+    "sigma"
+   ],
+   "gloss": "one whose wisdom is established (2.54–72)"
+  },
+  "sannyasa": {
+   "devanagari": "संन्यास",
+   "allowed": [
+    "renunciation",
+    "renouncing",
+    "sannyasa"
+   ],
+   "disallowed": [
+    "quitting",
+    "giving up on life",
+    "minimalism",
+    "monk mode"
+   ],
+   "gloss": "renunciation of action done from desire"
+  },
+  "tyaga": {
+   "devanagari": "त्याग",
+   "allowed": [
+    "relinquishment",
+    "letting go of results",
+    "tyaga",
+    "renouncing the fruit"
+   ],
+   "disallowed": [
+    "detox",
+    "decluttering",
+    "ghosting",
+    "cutting people off"
+   ],
+   "gloss": "giving up the fruits of action (18.1–12)"
+  },
+  "shraddha": {
+   "devanagari": "श्रद्धा",
+   "allowed": [
+    "faith",
+    "trust",
+    "shraddha"
+   ],
+   "disallowed": [
+    "blind faith",
+    "believing in yourself",
+    "confidence (pop)"
+   ],
+   "gloss": "faith, trusting openness (Ch 17)"
+  },
+  "bhakti": {
+   "devanagari": "भक्ति",
+   "allowed": [
+    "devotion",
+    "love for God",
+    "loving surrender"
+   ],
+   "disallowed": [
+    "fandom",
+    "worship of self",
+    "self love",
+    "simping"
+   ],
+   "gloss": "loving devotion to the Divine"
+  },
+  "sharanagati": {
+   "devanagari": "शरणागति",
+   "allowed": [
+    "taking refuge",
+    "surrender to the Lord",
+    "refuge"
+   ],
+   "disallowed": [
+    "giving up",
+    "surrendering to the universe",
+    "letting go (pop)"
+   ],
+   "gloss": "taking refuge in the Lord (18.66)"
+  },
+  "prasada": {
+   "devanagari": "प्रसाद",
+   "allowed": [
+    "grace",
+    "serenity",
+    "the Lord's grace",
+    "prasada"
+   ],
+   "disallowed": [
+    "good vibes",
+    "luck",
+    "blessings (pop)"
+   ],
+   "gloss": "grace; also the serenity that follows surrender (2.64–65)"
+  },
+  "seva": {
+   "devanagari": "सेवा",
+   "allowed": [
+    "service",
+    "selfless service"
+   ],
+   "disallowed": [
+    "volunteering for clout",
+    "customer service"
+   ],
+   "gloss": "service"
+  },
+  "guru": {
+   "devanagari": "गुरु",
+   "allowed": [
+    "teacher",
+    "the teacher",
+    "guru"
+   ],
+   "disallowed": [
+    "life coach",
+    "influencer",
+    "mentor (pop)"
+   ],
+   "gloss": "the one who removes darkness; teacher (4.34)"
+  },
+  "satsang": {
+   "devanagari": "सत्सङ्ग",
+   "allowed": [
+    "company of the good",
+    "association with truth"
+   ],
+   "disallowed": [
+    "your tribe",
+    "networking"
+   ],
+   "gloss": "keeping company with the true"
+  },
+  "mantra": {
+   "devanagari": "मन्त्र",
+   "allowed": [
+    "mantra",
+    "sacred utterance"
+   ],
+   "disallowed": [
+    "affirmation",
+    "catchphrase",
+    "motto"
+   ],
+   "gloss": "sacred formula"
+  },
+  "om": {
+   "devanagari": "ॐ",
+   "allowed": [
+    "Om",
+    "the syllable Om",
+    "pranava"
+   ],
+   "disallowed": [
+    "the universe's sound (pop)",
+    "a yoga class chant"
+   ],
+   "gloss": "the sacred syllable, Brahman in sound (8.13, 17.23)"
+  },
+  "moksha": {
+   "devanagari": "मोक्ष",
+   "allowed": [
+    "liberation",
+    "freedom",
+    "release",
+    "moksha"
+   ],
+   "disallowed": [
+    "heaven",
+    "paradise",
+    "success",
+    "financial freedom",
+    "enlightenment (pop)"
+   ],
+   "gloss": "liberation from bondage and rebirth"
+  },
+  "mukti": {
+   "devanagari": "मुक्ति",
+   "allowed": [
+    "liberation",
+    "release"
+   ],
+   "disallowed": [
+    "freedom from your ex",
+    "quitting your job"
+   ],
+   "gloss": "release, liberation"
+  },
+  "brahma-nirvana": {
+   "devanagari": "ब्रह्मनिर्वाण",
+   "allowed": [
+    "the bliss of Brahman",
+    "extinction of sorrow in Brahman",
+    "brahma-nirvana"
+   ],
+   "disallowed": [
+    "nirvana (pop bliss)",
+    "a vibe"
+   ],
+   "gloss": "absorption in Brahman, end of sorrow (2.72, 5.24–26)"
+  },
+  "samsara": {
+   "devanagari": "संसार",
+   "allowed": [
+    "the cycle of birth and death",
+    "the round of rebirth",
+    "samsara"
+   ],
+   "disallowed": [
+    "the rat race",
+    "the grind",
+    "the simulation"
+   ],
+   "gloss": "the cycle of birth and death"
+  },
+  "punarjanma": {
+   "devanagari": "पुनर्जन्म",
+   "allowed": [
+    "rebirth",
+    "being born again"
+   ],
+   "disallowed": [
+    "reinventing yourself",
+    "a new chapter"
+   ],
+   "gloss": "rebirth"
+  },
+  "svarga": {
+   "devanagari": "स्वर्ग",
+   "allowed": [
+    "heaven",
+    "the heavenly worlds"
+   ],
+   "disallowed": [
+    "Heaven (Abrahamic, eternal)",
+    "paradise forever"
+   ],
+   "gloss": "the heavenly worlds, temporary (9.20–21)"
+  },
+  "naraka": {
+   "devanagari": "नरक",
+   "allowed": [
+    "hell",
+    "the hellish worlds"
+   ],
+   "disallowed": [
+    "Hell (eternal damnation)",
+    "burn in hell"
+   ],
+   "gloss": "hellish states, temporary"
+  },
+  "shanti": {
+   "devanagari": "शान्ति",
+   "allowed": [
+    "peace",
+    "inner peace",
+    "shanti"
+   ],
+   "disallowed": [
+    "zen",
+    "chill",
+    "good vibes"
+   ],
+   "gloss": "peace"
+  },
+  "ananda": {
+   "devanagari": "आनन्द",
+   "allowed": [
+    "bliss",
+    "joy"
+   ],
+   "disallowed": [
+    "dopamine",
+    "a high",
+    "good mood"
+   ],
+   "gloss": "bliss"
+  },
+  "sat-chit": {
+   "devanagari": "सत्-चित्",
+   "allowed": [
+    "being and consciousness",
+    "existence-consciousness"
+   ],
+   "disallowed": [
+    "energy and frequency"
+   ],
+   "gloss": "being and awareness as the nature of the Self"
+  },
+  "jnana": {
+   "devanagari": "ज्ञान",
+   "allowed": [
+    "knowledge",
+    "wisdom",
+    "knowing",
+    "insight"
+   ],
+   "disallowed": [
+    "information",
+    "IQ",
+    "being smart",
+    "data"
+   ],
+   "gloss": "knowledge of the real"
+  },
+  "vijnana": {
+   "devanagari": "विज्ञान",
+   "allowed": [
+    "realised knowledge",
+    "direct knowing",
+    "wisdom realised"
+   ],
+   "disallowed": [
+    "science (as translation)",
+    "data"
+   ],
+   "gloss": "knowledge realised in experience (7.2, 9.1)"
+  },
+  "veda": {
+   "devanagari": "वेद",
+   "allowed": [
+    "the Vedas",
+    "Veda"
+   ],
+   "disallowed": [
+    "ancient science",
+    "the original texts of yoga"
+   ],
+   "gloss": "the Vedas"
+  },
+  "shastra": {
+   "devanagari": "शास्त्र",
+   "allowed": [
+    "scripture",
+    "the scriptures"
+   ],
+   "disallowed": [
+    "rules",
+    "the manual"
+   ],
+   "gloss": "authoritative teaching (16.24)"
+  },
+  "kama": {
+   "devanagari": "काम",
+   "allowed": [
+    "desire",
+    "craving",
+    "wanting"
+   ],
+   "disallowed": [
+    "lust only",
+    "your dreams",
+    "ambition (neutral)"
+   ],
+   "gloss": "desire, craving (2.62, 3.37)"
+  },
+  "krodha": {
+   "devanagari": "क्रोध",
+   "allowed": [
+    "anger",
+    "wrath"
+   ],
+   "disallowed": [
+    "righteous rage",
+    "passion"
+   ],
+   "gloss": "anger"
+  },
+  "lobha": {
+   "devanagari": "लोभ",
+   "allowed": [
+    "greed",
+    "covetousness"
+   ],
+   "disallowed": [
+    "ambition",
+    "hustle"
+   ],
+   "gloss": "greed (16.21)"
+  },
+  "moha": {
+   "devanagari": "मोह",
+   "allowed": [
+    "delusion",
+    "confusion",
+    "infatuation"
+   ],
+   "disallowed": [
+    "brain fog",
+    "a crush",
+    "being blinded by love (as translation)"
+   ],
+   "gloss": "delusion (2.63, 18.73)"
+  }
+ }
+}

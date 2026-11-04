@@ -1,0 +1,11 @@
+[Unit]
+Description=GitaIRL: nightly reviewer qualification refresh
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/gitaIRL
+Environment=PYTHONUNBUFFERED=1
+# EDIT: point at the project venv's python (or 'python3' if installed globally with requirements.txt)
+ExecStart=%h/gitaIRL/.venv/bin/python3 scripts/ops/refresh_qualification.py

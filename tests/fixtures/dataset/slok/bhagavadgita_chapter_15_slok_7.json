@@ -1,0 +1,40 @@
+{
+ "_id": "BG15.7",
+ "chapter": 15,
+ "verse": 7,
+ "speaker": "श्रीभगवान्",
+ "slok": "ममैवांशो जीवलोके जीवभूतः सनातनः।\n\nमनःषष्ठानीन्द्रियाणि प्रकृतिस्थानि कर्षति।।15.7।।",
+ "transliteration": "mamaivāṁśo jīvaloke jīvabhūtaḥ sanātanaḥ, manaḥṣaṣṭhānīndriyāṇi prakṛtisthāni karṣati",
+ "_fixture": "Offline test fixture.",
+ "siva": {
+  "author": "Swami Sivananda",
+  "et": "15.7 An eternal portion of Myself having become a living soul in the world of life, draws to itself the five senses with the mind for the sixth, abiding in Nature."
+ },
+ "gambir": {
+  "author": "Swami Gambirananda",
+  "et": "15.7 It is verily a part of Mine which, becoming the eternal individual soul in the region of living beings, draws to itself the organs which have the mind as their sixth, and which abide in Nature."
+ },
+ "prabhu": {
+  "author": "A.C. Bhaktivedanta Swami Prabhupada",
+  "et": "The living entities in this conditioned world are My eternal fragmental parts. Due to conditioned life, they are struggling very hard with the six senses, which include the mind.",
+  "ec": "The living entity is eternally a fragmental part of the Supreme Lord; it never merges but remains an individual servant."
+ },
+ "sankar": {
+  "author": "Sri Shankaracharya",
+  "et": "15.7 A part of Mine, like a portion of the sun reflected in water, apparently divided by limiting adjuncts, becomes the individual soul; when the adjunct is removed the part is the whole, as the reflection returns to the sun.",
+  "sc": "ममैव अंशः, जलसूर्यकवत्, उपाधिकृतः भागः।"
+ },
+ "raman": {
+  "author": "Sri Ramanuja",
+  "et": "15.7 The individual self is a real part of the Lord, as light is a part of the luminous body, a mode inseparable from Him yet eternally distinct in nature as His body.",
+  "sc": "अंशः प्रकारः शरीरभूतः।"
+ },
+ "madhav": {
+  "author": "Sri Madhavacharya",
+  "sc": "अंशः इति प्रतिबिम्बांशः, भगवतः सकाशात् नित्यभिन्नः जीवः, न तु स्वरूपांशः।"
+ },
+ "jaya": {
+  "author": "Sri Jayatirtha",
+  "sc": "प्रतिबिम्बवत् भिन्नः एव जीवः भगवतः।"
+ }
+}

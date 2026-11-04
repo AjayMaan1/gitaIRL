@@ -1,0 +1,23 @@
+{
+ "_id": "BG2.11",
+ "chapter": 2,
+ "verse": 11,
+ "slok": "श्री भगवानुवाच\n\nअशोच्यानन्वशोचस्त्वं प्रज्ञावादांश्च भाषसे।\n\nगतासूनगतासूंश्च नानुशोचन्ति पण्डिताः।।2.11।।",
+ "speaker": "श्रीभगवान्",
+ "transliteration": "aśocyānanvaśocastvaṁ prajñāvādāṁśca bhāṣase, gatāsūnagatāsūṁśca nānuśocanti paṇḍitāḥ",
+ "_fixture": "Offline test fixture in vedicscriptures format. Sanskrit is the verse text; English fields are fixture renderings for tests, not the original translators' words.",
+ "siva": {
+  "author": "Swami Sivananda",
+  "et": "2.11 The Blessed Lord said: Thou hast grieved for those that should not be grieved for, yet thou speakest words of wisdom. The wise grieve neither for the living nor for the dead.",
+  "ec": "2.11 Krishna begins his teaching by pointing to the confusion between wise speech and wise understanding."
+ },
+ "gambir": {
+  "author": "Swami Gambirananda",
+  "et": "2.11 The Blessed Lord said: You grieve for those who are not to be grieved for; and you speak words of wisdom! The learned do not grieve for the departed and those who have not departed."
+ },
+ "sankar": {
+  "author": "Sri Shankaracharya",
+  "et": "2.11 Asocyan, those who are not to be grieved for, such as Bhisma and Drona, being eternal in their real nature. You speak words of wisdom, yet like a fool you grieve. The panditas, those who know the Self, do not grieve for those whose life has departed or not departed.",
+  "sc": "अशोच्यान् भीष्मद्रोणादीन् अन्वशोचः।"
+ }
+}

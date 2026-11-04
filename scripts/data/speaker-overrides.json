@@ -1,0 +1,21 @@
+{
+  "_comment": "verseMode overrides where the default speaker-role mapping (teacher->teaching, questioner->question, narrator->narration) is wrong. Modes: teaching | question | praise | narration | resolution | lament.",
+  "ranges": [
+    {"from": "BG1.28", "to": "BG1.47", "mode": "lament",     "note": "Arjuna's vishada; statements, not questions"},
+    {"from": "BG2.4",  "to": "BG2.8",  "mode": "lament",     "note": "Arjuna's despair and surrender as disciple (2.7)"},
+    {"from": "BG10.12","to": "BG10.15","mode": "praise",     "note": "Arjuna's praise of Krishna"},
+    {"from": "BG10.16","to": "BG10.18","mode": "question",   "note": "Arjuna asks Krishna to describe His vibhutis"},
+    {"from": "BG11.15","to": "BG11.31","mode": "praise",     "note": "Arjuna describes and praises the Vishvarupa"},
+    {"from": "BG11.36","to": "BG11.46","mode": "praise",     "note": "Arjuna's hymn and plea"},
+    {"from": "BG11.51","to": "BG11.51","mode": "resolution", "note": "Arjuna regains composure"},
+    {"from": "BG18.73","to": "BG18.73","mode": "resolution", "note": "Arjuna: my delusion is destroyed, I will act"}
+  ],
+  "answeredIn": {
+    "BG2.54": "BG2.55", "BG3.1": "BG3.3", "BG3.2": "BG3.3", "BG3.36": "BG3.37", "BG4.4": "BG4.5",
+    "BG5.1": "BG5.2", "BG6.33": "BG6.35", "BG6.34": "BG6.35", "BG6.37": "BG6.40", "BG6.38": "BG6.40",
+    "BG6.39": "BG6.40", "BG8.1": "BG8.3", "BG8.2": "BG8.4", "BG10.16": "BG10.19", "BG10.17": "BG10.19",
+    "BG10.18": "BG10.19", "BG11.1": "BG11.5", "BG11.2": "BG11.5", "BG11.3": "BG11.5", "BG11.4": "BG11.5",
+    "BG11.31": "BG11.32", "BG12.1": "BG12.2", "BG13.1": "BG13.2", "BG14.21": "BG14.22", "BG17.1": "BG17.2",
+    "BG18.1": "BG18.2"
+  }
+}

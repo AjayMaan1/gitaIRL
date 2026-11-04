@@ -245,6 +245,24 @@ def add_to_playlist(youtube, video_id: str, playlist_id: str) -> None:
     ).execute()
 
 
+def _require_certificate_for(video_path):
+    """Refuse to upload a reel whose angle directory lacks a valid QA certificate."""
+    import sys as _sys
+    from pathlib import Path as _P
+    _sys.path.insert(0, str(_P(__file__).resolve().parent))
+    from fidelity import verify_certificate, enforcing
+    adir = _P(video_path).resolve().parent
+    if not (adir / "gita_verse.json").exists():
+        print("[CERT] legacy layout (no angle JSON next to video): certificate check skipped", file=_sys.stderr)
+        return True
+    ok, msg = verify_certificate(adir)
+    print(f"[CERT {'OK' if ok else 'FAIL'}] {adir.name}: {msg}")
+    if ok or not enforcing():
+        return True
+    print("[ERROR] Upload refused: QA certificate missing or stale. Run qa_content.py and re-render.", file=_sys.stderr)
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser(description="Upload Gita reel to YouTube Shorts")
     parser.add_argument("--now", action="store_true", help="Publish immediately")
@@ -267,6 +285,8 @@ def main():
         video_path = str(today_dir / "gita-english-ai.mp4")
     if not os.path.exists(video_path) and not args.dry_run:
         print(f"[ERROR] No video found in {today_dir}", file=sys.stderr)
+        sys.exit(1)
+    if os.path.exists(video_path) and not args.dry_run and not _require_certificate_for(video_path):
         sys.exit(1)
 
     # Parse caption

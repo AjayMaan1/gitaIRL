@@ -82,22 +82,29 @@ done
 
 # Auto-detect chapter/verse from latest_gita_verse.json if not specified
 if [ -z "$CHAPTER" ] || [ -z "$VERSE" ]; then
-  if [ -f "output/latest_gita_verse.json" ]; then
-    CHAPTER=$(python3 -c "import json; d=json.load(open('output/latest_gita_verse.json')); print(d['chapter'])" 2>/dev/null || echo "")
-    VERSE=$(python3 -c "import json; d=json.load(open('output/latest_gita_verse.json')); print(d['verse'])" 2>/dev/null || echo "")
+  LATEST="${GITA_OUTPUT_DIR:-output}/latest_gita_verse.json"
+  if [ -f "$LATEST" ]; then
+    CHAPTER=$(python3 -c "import json; d=json.load(open('$LATEST')); print(d['chapter'])" 2>/dev/null || echo "")
+    VERSE=$(python3 -c "import json; d=json.load(open('$LATEST')); print(d['verse'])" 2>/dev/null || echo "")
   fi
 fi
 
-# Determine output directory
+# Determine output directory (GITA_OUTPUT_DIR may redirect the output tree; absolute or relative)
+OUTPUT_ROOT="${GITA_OUTPUT_DIR:-output}"
 if [ -n "$CHAPTER" ] && [ -n "$VERSE" ]; then
-  OUTPUT_DIR="output/$CHAPTER/$VERSE"
+  OUTPUT_DIR="$OUTPUT_ROOT/$CHAPTER/$VERSE"
   USE_ANGLES=true
   echo "Using verse-based layout: $OUTPUT_DIR"
 else
-  OUTPUT_DIR="output/$DATE"
+  OUTPUT_DIR="$OUTPUT_ROOT/$DATE"
   USE_ANGLES=false
   echo "Using legacy date-based layout: $OUTPUT_DIR"
 fi
+# Path of the output dir as seen from the remotion-template directory
+case "$OUTPUT_DIR" in
+  /*) OUT_FROM_REMOTION="$OUTPUT_DIR" ;;
+  *)  OUT_FROM_REMOTION="../$OUTPUT_DIR" ;;
+esac
 
 # Check if output directory exists
 if [ ! -d "$OUTPUT_DIR" ]; then
@@ -124,13 +131,22 @@ if [ "$USE_ANGLES" = "true" ]; then
     echo "Auto-detected angles: ${ANGLE_ARRAY[*]}"
   fi
 
-  # Verify each angle directory exists
+  # Verify each angle directory exists AND carries a valid QA certificate.
+  # The certificate hashes the exact on-screen text; any edit after QA aborts the render.
+  CERT_FAILED=0
   for angle in "${ANGLE_ARRAY[@]}"; do
     if [ ! -f "$OUTPUT_DIR/$angle/gita_verse.json" ]; then
       echo "Error: $OUTPUT_DIR/$angle/gita_verse.json not found"
       exit 1
     fi
+    if ! python3 scripts/verify_certificate.py --dir "$OUTPUT_DIR/$angle"; then
+      CERT_FAILED=1
+    fi
   done
+  if [ "$CERT_FAILED" = "1" ]; then
+    echo "Error: one or more angles failed certificate verification. Run: python3 scripts/qa_content.py --chapter $CHAPTER --verse $VERSE"
+    exit 1
+  fi
 else
   # Legacy: version-numbered files
   if [ -n "$VERSIONS" ]; then
@@ -197,7 +213,7 @@ echo ""
 cd "$REMOTION_DIR" || exit 1
 
 # Create persistent log directory
-LOG_DIR="../$OUTPUT_DIR/logs"
+LOG_DIR="$OUT_FROM_REMOTION/logs"
 mkdir -p "$LOG_DIR"
 
 # Explicit PID array
@@ -212,8 +228,8 @@ if [ "$USE_ANGLES" = "true" ]; then
   # ── New layout: render from angle subdirectories ──────────────────────────
   for angle in "${ANGLE_ARRAY[@]}"; do
     echo "  Starting $angle (4 assets)..."
-    PROPS_PATH="../$OUTPUT_DIR/$angle/gita_verse.json"
-    ASSET_DIR="../$OUTPUT_DIR/$angle"
+    PROPS_PATH="$OUT_FROM_REMOTION/$angle/gita_verse.json"
+    ASSET_DIR="$OUT_FROM_REMOTION/$angle"
 
     # Reel video
     npx remotion render \
@@ -256,31 +272,31 @@ else
 
     npx remotion render \
       src/index.ts GitaVerseDaily \
-      --props="../$OUTPUT_DIR/gita_verse_v$i.json" \
+      --props="$OUT_FROM_REMOTION/gita_verse_v$i.json" \
       --codec=h264 \
       --muted \
-      --output="../$OUTPUT_DIR/gita-irl-v$i-final.mp4" \
+      --output="$OUT_FROM_REMOTION/gita-irl-v$i-final.mp4" \
       > "$LOG_DIR/render-reel-v$i.log" 2>&1 &
     PIDS+=($!)
 
     npx remotion still \
       src/index.ts InstagramStory \
-      --props="../$OUTPUT_DIR/gita_verse_v$i.json" \
-      --output="../$OUTPUT_DIR/gita-story-v$i.png" \
+      --props="$OUT_FROM_REMOTION/gita_verse_v$i.json" \
+      --output="$OUT_FROM_REMOTION/gita-story-v$i.png" \
       > "$LOG_DIR/render-story-v$i.log" 2>&1 &
     PIDS+=($!)
 
     npx remotion still \
       src/index.ts InstagramStoryTeaser \
-      --props="../$OUTPUT_DIR/gita_verse_v$i.json" \
-      --output="../$OUTPUT_DIR/gita-story-teaser-v$i.png" \
+      --props="$OUT_FROM_REMOTION/gita_verse_v$i.json" \
+      --output="$OUT_FROM_REMOTION/gita-story-teaser-v$i.png" \
       > "$LOG_DIR/render-story-teaser-v$i.log" 2>&1 &
     PIDS+=($!)
 
     npx remotion still \
       src/index.ts GitaVerseCover \
-      --props="../$OUTPUT_DIR/gita_verse_v$i.json" \
-      --output="../$OUTPUT_DIR/cover-v$i.png" \
+      --props="$OUT_FROM_REMOTION/gita_verse_v$i.json" \
+      --output="$OUT_FROM_REMOTION/cover-v$i.png" \
       > "$LOG_DIR/render-cover-v$i.log" 2>&1 &
     PIDS+=($!)
   done
@@ -302,12 +318,12 @@ elif grep -q "CarouselSlide" src/index.ts 2>/dev/null; then
         SLIDE_INDEX=$((s - 1))
         npx remotion still \
           src/index.ts CarouselSlide \
-          --props="../$OUTPUT_DIR/$angle/gita_verse.json" \
+          --props="$OUT_FROM_REMOTION/$angle/gita_verse.json" \
           --image-sequence \
           --frame="$SLIDE_INDEX" \
           --width=1080 \
           --height=1350 \
-          --output="../$OUTPUT_DIR/$angle/carousel-slide-$s.png" \
+          --output="$OUT_FROM_REMOTION/$angle/carousel-slide-$s.png" \
           > "$LOG_DIR/render-carousel-$angle-s$s.log" 2>&1 &
         PIDS+=($!)
       done
@@ -318,12 +334,12 @@ elif grep -q "CarouselSlide" src/index.ts 2>/dev/null; then
         SLIDE_INDEX=$((s - 1))
         npx remotion still \
           src/index.ts CarouselSlide \
-          --props="../$OUTPUT_DIR/gita_verse_v$i.json" \
+          --props="$OUT_FROM_REMOTION/gita_verse_v$i.json" \
           --image-sequence \
           --frame="$SLIDE_INDEX" \
           --width=1080 \
           --height=1350 \
-          --output="../$OUTPUT_DIR/carousel-v$i-slide-$s.png" \
+          --output="$OUT_FROM_REMOTION/carousel-v$i-slide-$s.png" \
           > "$LOG_DIR/render-carousel-v$i-s$s.log" 2>&1 &
         PIDS+=($!)
       done
@@ -415,6 +431,13 @@ echo ""
 echo "Ready to post!"
 echo ""
 echo "Next steps:"
-echo "  1. Run QA: python3 scripts/qa_render.py --fix --thumbnails"
+echo "  1. Run QA: python3 scripts/qa_render.py"
 echo "  2. Review variants-review.md to pick your favorite(s)"
 echo ""
+
+# `set -e` does not cover background jobs: a failed render used to print a WARNING and exit 0, and the
+# orchestrator recorded the step as PASS. Fail loudly instead.
+if [ "$FAIL_COUNT" -gt 0 ]; then
+  echo "ERROR: $FAIL_COUNT render(s) failed." >&2
+  exit 1
+fi

@@ -1,0 +1,44 @@
+{
+  "_comment": "ISO date -> verse override. Lunar festival dates are per-year and must be refreshed from a panchang annually (see DESIGN-FIDELITY-PHASE2.md WP-A). Fixed-date entries repeat every year via 'recurring'.",
+  "version": 1,
+  "recurring": {
+    "01-01": {
+      "verse": "BG2.47",
+      "reason": "New Year: duty without attachment"
+    },
+    "01-14": {
+      "verse": "BG8.24",
+      "reason": "Makar Sankranti: Uttarayana, the bright path"
+    },
+    "01-26": {
+      "verse": "BG3.20",
+      "reason": "Republic Day: acting for the welfare of the world (lokasangraha)"
+    },
+    "06-21": {
+      "verse": "BG6.5",
+      "reason": "International Yoga Day: lift yourself by yourself"
+    }
+  },
+  "dates": {
+    "2025-08-16": {
+      "verse": "BG4.7",
+      "reason": "Janmashtami 2025 (verify with panchang)"
+    },
+    "2025-12-01": {
+      "verse": "BG18.66",
+      "reason": "Gita Jayanti 2025, Mokshada Ekadashi (verify with panchang)"
+    },
+    "2026-07-29": {
+      "verse": "BG4.34",
+      "reason": "Guru Purnima 2026 (verify with panchang)"
+    },
+    "2026-09-04": {
+      "verse": "BG4.7",
+      "reason": "Janmashtami 2026 (verify with panchang)"
+    },
+    "2026-12-20": {
+      "verse": "BG18.66",
+      "reason": "Gita Jayanti 2026, Mokshada Ekadashi (verify with panchang)"
+    }
+  }
+}

@@ -53,15 +53,18 @@ RESET = "\033[0m"
 
 # ── Default weights (matches expert_panel_review.py) ─────────────────────────
 
-DEFAULT_TEXT_PANEL_WEIGHTS = {
-    "Vedantic Scholar": 0.20,
-    "Trauma-Informed Psychologist": 0.15,
-    "Social Media Growth Expert": 0.15,
-    "Modern Spiritual Practitioner": 0.15,
-    "Cultural Bridge Consultant": 0.10,
-    "First-Time Viewer Proxy": 0.15,
-    "Content Effectiveness Coach": 0.10,
-}
+# Single source of truth: scripts/data/reviewers.json. Only RANK roles carry weights; gate roles have
+# thresholds and are never calibrated from engagement.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from reviewers import rank_weights, rank_bounds, registry  # noqa: E402
+
+PANEL_VERSION = f"reviewers-v{registry().get('version', 3)}"
+DEFAULT_TEXT_PANEL_WEIGHTS = rank_weights()
+FIXED_WEIGHT_EXPERTS = set()          # v3: every weighted role is a rank role; gates are not in this file
+_CAL = registry().get("calibration", {})
+DEFAULT_MIN_POSTS = int(_CAL.get("minPosts", 30))
+DEFAULT_LEARNING_RATE = float(_CAL.get("learningRate", 0.15))
+DROP_BELOW_CONCORDANCE = float(_CAL.get("dropBelowConcordance", 0.55))
 
 DEFAULT_IMAGE_PANEL_WEIGHTS = {
     "Art Director": 0.40,
@@ -77,7 +80,7 @@ ENGAGEMENT_WEIGHTS = {
     "likes": 1.0,       # lowest signal but still counts
 }
 
-MIN_POSTS_DEFAULT = 7
+MIN_POSTS_DEFAULT = DEFAULT_MIN_POSTS   # v3: 30 posts (7 could not estimate anything)
 
 
 def load_json(path: Path) -> Any:
@@ -147,8 +150,14 @@ def match_variant_to_post(post: dict, variants_data: dict) -> Optional[Dict]:
 
 
 def extract_expert_ratings(variant: dict) -> Dict[str, float]:
-    """Extract per-expert overall ratings from a variant's panel reviews."""
+    """Per-persona rank strengths (pairwise Bradley-Terry) from review_variants.py; legacy panelReviews as fallback."""
     ratings = {}
+    strengths = (variant.get("scores") or {}).get("strengths") or {}
+    for name, st in strengths.items():
+        if st is not None:
+            ratings[name] = float(st)
+    if ratings:
+        return ratings
     for review in variant.get("panelReviews", []):
         name = review.get("reviewer", "Unknown")
         rating = review.get("overall_rating")
@@ -225,7 +234,7 @@ def compute_expert_correlations(
 def adjust_weights(
     current_weights: Dict[str, float],
     correlations: Dict[str, Dict],
-    learning_rate: float = 0.3,
+    learning_rate: float = DEFAULT_LEARNING_RATE,
 ) -> Dict[str, float]:
     """Adjust expert weights based on concordance with actual performance.
 
@@ -235,6 +244,10 @@ def adjust_weights(
     new_weights = {}
 
     for expert_name, current_weight in current_weights.items():
+        if expert_name in FIXED_WEIGHT_EXPERTS:
+            # Fidelity reviewers keep their default weight regardless of engagement concordance
+            new_weights[expert_name] = DEFAULT_TEXT_PANEL_WEIGHTS.get(expert_name, current_weight)
+            continue
         corr = correlations.get(expert_name, {})
         concordance = corr.get("concordance")
 
@@ -252,13 +265,22 @@ def adjust_weights(
         target = current_weight * multiplier
         adjusted = current_weight + learning_rate * (target - current_weight)
 
-        # Clamp to prevent any expert from dominating or disappearing
-        new_weights[expert_name] = max(0.05, min(0.40, adjusted))
+        # A persona that does not predict engagement over the window is dropped (weight 0);
+        # otherwise clamp to the role's bounds from reviewers.json (default [0.3, 0.7]).
+        if concordance < DROP_BELOW_CONCORDANCE and corr.get("sample_size", 0) >= DEFAULT_MIN_POSTS:
+            new_weights[expert_name] = 0.0
+            continue
+        lo, hi = rank_bounds(expert_name) if expert_name in DEFAULT_TEXT_PANEL_WEIGHTS else (0.0, 1.0)
+        new_weights[expert_name] = max(lo, min(hi, adjusted))
 
-    # Normalize to sum to 1.0
-    total = sum(new_weights.values())
-    if total > 0:
-        new_weights = {k: round(v / total, 3) for k, v in new_weights.items()}
+    # Normalize ONLY the calibratable (engagement) experts so fixed weights stay fixed
+    fixed_total = sum(w for k, w in new_weights.items() if k in FIXED_WEIGHT_EXPERTS)
+    free = {k: w for k, w in new_weights.items() if k not in FIXED_WEIGHT_EXPERTS}
+    free_total = sum(free.values())
+    target_free = max(0.0, 1.0 - fixed_total)
+    if free_total > 0:
+        for k in free:
+            new_weights[k] = round(free[k] / free_total * target_free, 3)
 
     return new_weights
 
@@ -476,7 +498,12 @@ def run_calibration(min_posts: int):
     # Adjust weights
     print(f"\n{BOLD}Adjusting text panel weights...{RESET}")
     current_text_weights = load_json(PANEL_WEIGHTS_FILE) or {}
+    if current_text_weights.get("panelVersion") != PANEL_VERSION:
+        current_text_weights = {}
     current_text_weights = current_text_weights.get("textPanel", DEFAULT_TEXT_PANEL_WEIGHTS)
+    # Any expert missing from the stored file (e.g. renamed) starts from its default
+    for name, w in DEFAULT_TEXT_PANEL_WEIGHTS.items():
+        current_text_weights.setdefault(name, w)
 
     new_text_weights = adjust_weights(current_text_weights, correlations)
 
@@ -498,6 +525,7 @@ def run_calibration(min_posts: int):
 
     # Save calibrated weights
     weights_data = {
+        "panelVersion": PANEL_VERSION,
         "textPanel": new_text_weights,
         "imagePanel": DEFAULT_IMAGE_PANEL_WEIGHTS,  # image panel calibration needs separate data
         "calibratedAt": datetime.now().isoformat(),
@@ -676,6 +704,7 @@ def show_report():
 def reset_weights():
     """Reset to default weights."""
     weights_data = {
+        "panelVersion": PANEL_VERSION,
         "textPanel": DEFAULT_TEXT_PANEL_WEIGHTS,
         "imagePanel": DEFAULT_IMAGE_PANEL_WEIGHTS,
         "calibratedAt": None,

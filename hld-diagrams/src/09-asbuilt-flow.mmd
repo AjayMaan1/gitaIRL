@@ -1,0 +1,43 @@
+flowchart TB
+  classDef exist fill:#e6f4ea,stroke:#2f855a,color:#111
+  classDef built fill:#e8f1fb,stroke:#2b6cb0,color:#111,stroke-width:2px
+  classDef planned fill:#f7f7f7,stroke:#999,color:#555,stroke-dasharray:5 5
+  classDef store fill:#fdf6e3,stroke:#b7791f,color:#111
+  classDef guard fill:#fde8e8,stroke:#c53030,color:#111,stroke-width:2px
+
+  subgraph DAG["daily_pipeline.py --auto --publish  (node list = python3 scripts/daily_pipeline.py --graph)"]
+    direction LR
+    A["fetch → lock → research → strategy → generate<br/>→ screen → review"]:::exist --> S["select<br/>B7: prefs logged<br/>only if a human chose"]:::built --> QC["qa_content<br/>(certificate)"]:::exist
+    QC --> IP["image_prompts<br/>B8: style + tradition<br/>→ angle JSON"]:::built --> VE["visual_editor → assets<br/>→ qa_render → commit"]:::exist
+    QC --> CAP["captions<br/>ctaIntent recorded"]:::built --> VE
+    VE --> PUB["publish  (GATE, new)<br/>manifest → preflight →<br/>post now | enqueue"]:::built
+  end
+
+  G{{"guard.py preflight: kill switch · all 4 gate roles qualified for current prompt hash ·<br/>FIDELITY_MODE=enforce · certificate valid (hash re-derived) · mp4 present<br/>→ ANY failure = HOLD the slot (publish-hold.json + audit log). Never substitute content."}}:::guard
+  G -.-> PUB
+
+  PUB -->|"always"| MAN[("{angle}/post-manifest.json<br/>every creative choice + QA signals,<br/>mediaId null until posted")]:::store
+  PUB -->|"default"| Q[("output/publish-queue.json")]:::store
+  PUB -->|"--publish-now"| TICK
+  Q --> TICK["ops/publish_slot_tick.py  (timer, 5 min)<br/>re-runs preflight → Graph API:<br/>create(caption) → upload(uri) → poll → media_publish"]:::built
+  TICK -->|"mediaId · permalink · postedAt"| MAN
+  TICK <--> IG[("Instagram Graph API<br/>(Live | Stub backend)")]:::store
+
+  RUN["ops/run_daily.sh → collect/qa.py<br/>text-variants · qa-report · render-qa · image-qa"]:::built
+  DAG -.->|"after the run"| RUN
+  IG --> CI["collect/insights.py<br/>+1h +24h +72h +7d +28d<br/>from each post's own postedAt"]:::built
+  IG --> CC["collect/comments.py<br/>+24h +72h, LLM label"]:::built
+  IG --> CA["collect/account.py daily"]:::built
+  IG --> CP["collect/peers.py daily<br/>(no-op until watchlist set)"]:::built
+
+  WH[("WAREHOUSE  warehouse.duckdb<br/>posts · post_manifests · pairs · metric_snapshots ·<br/>comments · qa_events · runs · account_daily · peer_posts")]:::store
+  MAN --> WH
+  RUN --> WH
+  CI --> WH
+  CC --> WH
+  CA --> WH
+  CP --> WH
+
+  L["PHASE 1-2 (designed, not built):<br/>L1 arm posteriors · L2 ranker calibration · L3 QA mining · L4 exemplars<br/>→ Playbook current.json → read by strategy / generate / review"]:::planned
+  WH -.-> L
+  L -.->|"arms · guidance · exemplars · persona weights"| DAG

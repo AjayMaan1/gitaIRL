@@ -1,0 +1,10 @@
+[Unit]
+Description=Timer: comments sweep
+
+[Timer]
+OnCalendar=*:0/30
+Persistent=true
+RandomizedDelaySec=0
+
+[Install]
+WantedBy=default.target

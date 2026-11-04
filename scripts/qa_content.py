@@ -30,7 +30,13 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = PROJECT_ROOT / "output"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from output_paths import verse_dir, current_verse, list_angles, legacy_date_dir
+from output_paths import verse_dir, current_verse, list_angles, legacy_date_dir, angle_dir as _angle_dir
+from llm import LLMError  # noqa: F401  (v3: QA makes no LLM calls; judgements come from screen + review)
+from fidelity import (
+    FidelityError, require_locked, compute_gate, lint_text, lint_hook_facts,
+    write_certificate, compose_apply_today, enforcing, mode as fidelity_mode, text_fields_hash,
+)
+from verse_context import load_base, IdentityError, update_state
 
 # ── Field constraints ──────────────────────────────────────────────────────
 # PHILOSOPHY: Clarity and meaning always win over word count. These limits
@@ -45,9 +51,10 @@ FIELD_LIMITS = {
     "overallSummary":       (30, 70, None, "English summary (hard ceiling: 80w)"),
     "takeaway":             (8, 30, None, "Takeaway / outro text"),
     "dailyLifeExample":     (25, 65, None, "Daily life example"),
-    "applyToday":           (4, 14, 60,  "Apply today action"),
+    "applyToday":           (4, 34, None, "Apply today (derived: context + emphasis)"),
     "applyTodayContext":    (3, 20, None, "Apply today context/lead-in"),
     "applyTodayEmphasis":   (3, 14, None, "Apply today emphasis/key phrase"),
+    "captionExpansion":     (20, 140, None, "Caption expansion (published in caption)"),
     # v6 short reel fields
     "hookShort":            (3, 12, 55,  "Short hook"),
     "punchline":            (25, 50, None, "Punchline"),
@@ -55,7 +62,7 @@ FIELD_LIMITS = {
 }
 
 # Fields that should be present in every version
-REQUIRED_FIELDS = ["hookQuestion", "overallSummary", "takeaway", "dailyLifeExample", "applyToday"]
+REQUIRED_FIELDS = ["hookQuestion", "overallSummary", "takeaway", "dailyLifeExample", "applyToday", "captionExpansion"]
 
 # Additional required fields for v6
 V6_REQUIRED_FIELDS = ["punchline"]
@@ -775,119 +782,6 @@ def check_takeaway_quotability(version, data: dict) -> tuple:
 
 # ── Semantic checks (13-15) ────────────────────────────────────────────────
 
-def check_applytoday_fidelity(version, data: dict, verse_data: dict) -> tuple:
-    """Check 13: Does applyToday contradict or reframe the anchor meaning?
-
-    Sends applyToday + anchor to Claude. Hard fail if contradicts.
-    """
-    import subprocess
-
-    locked = verse_data.get("lockedMeaning", {})
-    if not locked.get("locked"):
-        return [], []
-
-    apply = data.get("applyToday", "")
-    if not apply:
-        return [], []
-
-    vlabel = version if isinstance(version, str) else f"v{version}"
-    anchor = locked.get("anchorMeaning", "")
-
-    prompt = f"""Does this applyToday text contradict or reframe the anchor meaning?
-
-ANCHOR MEANING: {anchor}
-APPLY TODAY: "{apply}"
-
-Answer with ONLY valid JSON:
-{{
-  "contradicts": false,
-  "reason": ""
-}}
-
-Set contradicts=true ONLY if the applyToday actively contradicts the anchor,
-not merely if it is loosely related. A creative application of the same principle is fine."""
-
-    try:
-        result = subprocess.run(
-            ["claude", "-p", prompt],
-            capture_output=True, text=True, timeout=60,
-        )
-        if result.returncode != 0:
-            return [], [f"{vlabel}: applyToday fidelity check failed (claude error)"]
-
-        text = result.stdout.strip()
-        if "```json" in text:
-            text = text.split("```json")[1].split("```")[0].strip()
-        elif "```" in text:
-            text = text.split("```")[1].split("```")[0].strip()
-
-        scores = json.loads(text)
-        if scores.get("contradicts"):
-            reason = scores.get("reason", "contradicts anchor meaning")
-            return [f"{vlabel}: applyToday contradicts anchor meaning: {reason}"], []
-        return [], []
-
-    except (json.JSONDecodeError, subprocess.TimeoutExpired):
-        return [], [f"{vlabel}: applyToday fidelity check parse error"]
-
-
-def check_hook_faithfulness(version, data: dict, verse_data: dict) -> tuple:
-    """Check 14: Does the hook surface the verse's own tension, or invent a foreign one?
-
-    Only runs if lockedMeaning.tension exists.
-    """
-    import subprocess
-
-    locked = verse_data.get("lockedMeaning", {})
-    tension = locked.get("tension", "")
-    if not tension or not locked.get("locked"):
-        return [], []
-
-    hook = data.get("hookQuestion", "")
-    if not hook:
-        return [], []
-
-    vlabel = version if isinstance(version, str) else f"v{version}"
-
-    prompt = f"""Does this hook surface the verse's own tension, or does it introduce a completely foreign framing?
-
-VERSE TENSION: {tension}
-HOOK: "{hook}"
-
-Answer with ONLY valid JSON:
-{{
-  "faithful": true,
-  "reason": ""
-}}
-
-Set faithful=false ONLY if the hook's central claim actively contradicts the verse's tension
-or introduces a framing that has nothing to do with it. A creative reframing of the same
-tension for a specific audience is faithful."""
-
-    try:
-        result = subprocess.run(
-            ["claude", "-p", prompt],
-            capture_output=True, text=True, timeout=60,
-        )
-        if result.returncode != 0:
-            return [], [f"{vlabel}: hook faithfulness check failed (claude error)"]
-
-        text = result.stdout.strip()
-        if "```json" in text:
-            text = text.split("```json")[1].split("```")[0].strip()
-        elif "```" in text:
-            text = text.split("```")[1].split("```")[0].strip()
-
-        scores = json.loads(text)
-        if not scores.get("faithful", True):
-            reason = scores.get("reason", "hook contradicts verse tension")
-            return [f"{vlabel}: hook unfaithful to verse tension: {reason}"], []
-        return [], []
-
-    except (json.JSONDecodeError, subprocess.TimeoutExpired):
-        return [], [f"{vlabel}: hook faithfulness check parse error"]
-
-
 def check_area_approved(version, data: dict, verse_data: dict) -> tuple:
     """Check 15: Is the variant's angle in the approved_areas list?
 
@@ -968,104 +862,58 @@ def print_side_by_side(versions: dict):
 
 # ── Integrity Checks (meaning-first framework) ───────────────────────────
 
-def check_meaning_integrity(version, data: dict, verse_data: dict) -> tuple:
-    """
-    Run 3 integrity checks against the locked meaning:
-    1. Krishna Voice Test: would Krishna say this?
-    2. Gita-Dependent Test: does the point need the verse?
-    3. Seeker Trust Test: would a sincere seeker feel misled?
+HAZARD_PATH = PROJECT_ROOT / "scripts" / "data" / "hazard-verses.json"
 
-    These are Claude calls, so they add ~10-15s per version.
-    Returns (issues, warnings).
-    """
-    import subprocess
 
-    locked = verse_data.get("lockedMeaning", {})
-    if not locked.get("locked"):
-        return [], []
-
-    issues = []
-    warnings = []
-    vlabel = version if isinstance(version, str) else f"v{version}"
-
-    hook = data.get("hookQuestion", "")
-    summary = data.get("overallSummary", "")
-    takeaway = data.get("takeaway", "")
-    example = data.get("dailyLifeExample", "")
-    apply = data.get("applyToday", "")
-
-    prompt = f"""You are an integrity checker for Bhagavad Gita content. Evaluate this reel variant against 3 tests.
-
-LOCKED MEANING:
-  Anchor: {locked.get('anchorMeaning', '')}
-  Principle: {locked.get('universalPrinciple', '')}
-  Boundary: {locked.get('meaningBoundary', '')}
-
-VARIANT:
-  Hook: "{hook}"
-  Summary: "{summary}"
-  Takeaway: "{takeaway}"
-  Daily Life: "{example}"
-  Apply Today: "{apply}"
-
-Score each test 1-10:
-
-1. **krishna_voice**: If Krishna spoke this variant's teaching aloud, would it sound like him? Does it preserve the gravitas, compassion, and directness of the Gita's voice? (Low = feels like a self-help influencer, not Krishna)
-
-2. **gita_dependent**: Does the point genuinely NEED this verse? If you removed all Gita references, would the content collapse, or would it stand alone as generic advice? (High = verse is foundational; Low = verse is decorative)
-
-3. **seeker_trust**: Would a sincere spiritual seeker feel this accurately represents the teaching? Or would they sense a stretch, oversimplification, or distortion? (High = faithful; Low = feels like a reach)
-
-Return ONLY valid JSON:
-{{
-  "krishna_voice": 8,
-  "gita_dependent": 7,
-  "seeker_trust": 9,
-  "concern": "brief note if any score is below 6, otherwise empty string"
-}}"""
-
+def hazard_entry_for(verse_data: dict) -> dict | None:
     try:
-        result = subprocess.run(
-            ["claude", "-p", prompt],
-            capture_output=True, text=True, timeout=60,
-        )
-        if result.returncode != 0:
-            warnings.append(f"{vlabel}: integrity check failed (claude error)")
-            return issues, warnings
+        from lock_verse_meaning import hazard_entry
+        return hazard_entry(verse_data.get("_id", ""))
+    except Exception:  # noqa: BLE001
+        return None
 
-        text = result.stdout.strip()
-        if "```json" in text:
-            text = text.split("```json")[1].split("```")[0].strip()
-        elif "```" in text:
-            text = text.split("```")[1].split("```")[0].strip()
 
-        scores = json.loads(text)
+def check_hazard_protocol(version, data: dict, verse_data: dict) -> tuple:
+    """
+    Deterministic part of the hazard protocol: forbidden angles. Stricter reviewer thresholds and the
+    canonical-misreading check now live in the Fidelity Judge (hazardThresholds) and the Red Team.
+    """
+    hz = hazard_entry_for(verse_data)
+    if not hz:
+        return [], []
+    vlabel = version if isinstance(version, str) else f"v{version}"
+    angle = data.get("angle", "")
+    if angle in hz.get("forbidAngles", []):
+        return [f"{vlabel}: HAZARD — angle '{angle}' is forbidden for {verse_data.get('_id')} ({hz.get('risk')})"], []
+    return [], [f"{vlabel}: hazard verse ({hz.get('risk')}): judged with hazard thresholds + Red Team"]
 
-        krishna = scores.get("krishna_voice", 10)
-        gita_dep = scores.get("gita_dependent", 10)
-        seeker = scores.get("seeker_trust", 10)
-        concern = scores.get("concern", "")
 
-        # Hard fail if any < 5
-        if krishna < 5:
-            issues.append(f"{vlabel}: INTEGRITY FAIL — Krishna voice ({krishna}/10): {concern}")
-        elif krishna < 7:
-            warnings.append(f"{vlabel}: Krishna voice borderline ({krishna}/10)")
-
-        if gita_dep < 5:
-            issues.append(f"{vlabel}: INTEGRITY FAIL — verse is decorative ({gita_dep}/10): {concern}")
-        elif gita_dep < 7:
-            warnings.append(f"{vlabel}: Gita dependence borderline ({gita_dep}/10)")
-
-        if seeker < 5:
-            issues.append(f"{vlabel}: INTEGRITY FAIL — seeker trust ({seeker}/10): {concern}")
-        elif seeker < 7:
-            warnings.append(f"{vlabel}: seeker trust borderline ({seeker}/10)")
-
-    except (json.JSONDecodeError, subprocess.TimeoutExpired) as e:
-        warnings.append(f"{vlabel}: integrity check parse error ({e})")
-
+def check_lint(version, data: dict, verse_data: dict) -> tuple:
+    """Deterministic lint: drift phrases, glossary, commentator provenance, hook facts. Returns (issues, warnings)."""
+    vlabel = version if isinstance(version, str) else f"v{version}"
+    issues, warnings = [], []
+    ctx = {"sources": verse_data.get("sources") or {},
+           "literalTradition": (verse_data.get("literalTranslation") or {}).get("tradition", "")}
+    for field in ("hookQuestion", "overallSummary", "takeaway", "dailyLifeExample", "applyTodayContext",
+                  "applyTodayEmphasis", "captionExpansion", "punchline", "setup", "hookShort"):
+        i, w = lint_text(field, str(data.get(field, "") or ""), ctx)
+        issues.extend(f"{vlabel}: {x}" for x in i)
+        warnings.extend(f"{vlabel}: {x}" for x in w)
+    issues.extend(f"{vlabel}: {x}" for x in lint_hook_facts(str(data.get("hookQuestion", "") or "")))
     return issues, warnings
+
+
+def check_speaker_mode(version, data: dict, verse_data: dict) -> tuple:
+    """Non-teaching verses must not be presented as Krishna's teaching in the summary."""
+    vlabel = version if isinstance(version, str) else f"v{version}"
+    if verse_data.get("speakerRole", "teacher") == "teacher":
+        return [], []
+    issues = []
+    summary = str(data.get("overallSummary", ""))
+    if re.search(r"\bKrishna\s+(says|teaches|tells|commands|declares)\b", summary, re.IGNORECASE) and \
+       not re.search(r"\bArjuna\b|\bSanjaya\b", summary):
+        issues.append(f"{vlabel}: overallSummary attributes a non-Krishna verse ({verse_data.get('speaker')}) to Krishna")
+    return issues, []
 
 
 # ── Main ───────────────────────────────────────────────────────────────────
@@ -1132,25 +980,35 @@ def main():
             verse_ref = f"BG {first.get('chapter', '?')}.{first.get('verse', '?')}"
         source_label = f"{verse_ref} — {date_str} — {len(versions)} versions"
 
-    # Load verse data for integrity checks
+    # Load verse data for integrity checks (FAIL CLOSED: base must exist and meaning must be locked)
     verse_data = {}
     if use_angles and chapter is not None and verse_num is not None:
-        verse_file = verse_dir(chapter, verse_num) / "gita_verse.json"
-        if verse_file.exists():
-            with open(verse_file) as f:
-                verse_data = json.load(f)
+        try:
+            verse_data = load_base(chapter, verse_num)
+        except IdentityError as e:
+            print(f"[CONTENT QA] FAIL CLOSED: {e}")
+            sys.exit(1)
     elif not use_angles:
         latest = PROJECT_ROOT / "output" / "latest_gita_verse.json"
         if latest.exists():
             with open(latest) as f:
                 verse_data = json.load(f)
 
-    has_locked_meaning = verse_data.get("lockedMeaning", {}).get("locked", False)
+    try:
+        require_locked(verse_data, "qa_content")
+        has_locked_meaning = True
+    except FidelityError as e:
+        print(f"[CONTENT QA] FAIL CLOSED: {e}")
+        sys.exit(1)
+    if not verse_data.get("lockedMeaning", {}).get("anchorMeaning"):
+        has_locked_meaning = False   # shadow mode with no lock: semantic checks cannot run
+        print("[CONTENT QA] WARNING: no locked meaning present (shadow mode) — semantic checks skipped, no certificate will be written")
 
-    print(f"[CONTENT QA] {source_label}")
+    print(f"[CONTENT QA] {source_label}  (fidelity mode: {fidelity_mode()})")
     if has_locked_meaning:
         print(f"  Locked meaning: {verse_data['lockedMeaning'].get('universalPrinciple', '(none)')}")
     print("=" * 65)
+    certified = []
 
     all_issues = []
     all_warnings = []
@@ -1205,40 +1063,58 @@ def main():
         all_issues.extend(i)
         all_warnings.extend(w)
 
-        # 7. Meaning integrity checks (only if locked meaning exists)
+        # 6c. Deterministic lint (drift phrases, glossary, commentator provenance, hook facts) + speaker mode
+        lint_i, lint_w = check_lint(v, data, verse_data)
+        all_issues.extend(lint_i)
+        all_warnings.extend(lint_w)
+        i, w = check_speaker_mode(v, data, verse_data)
+        all_issues.extend(i)
+        all_warnings.extend(w)
+
         if has_locked_meaning:
-            i, w = check_meaning_integrity(v, data, verse_data)
-            all_issues.extend(i)
-            all_warnings.extend(w)
-
-        # 8. Semantic checks 13-15 (only if locked meaning exists)
-        if has_locked_meaning:
-            # Check 13: applyToday fidelity
-            i, w = check_applytoday_fidelity(v, data, verse_data)
-            all_issues.extend(i)
-            all_warnings.extend(w)
-
-            # Check 14: hook faithfulness to verse tension
-            i, w = check_hook_faithfulness(v, data, verse_data)
-            all_issues.extend(i)
-            all_warnings.extend(w)
-
-            # Check 15: area in approved_areas (hard gate)
+            # 7. Area in approved_areas (hard gate) + hazard forbidden angles (deterministic)
             i, w = check_area_approved(v, data, verse_data)
             all_issues.extend(i)
             all_warnings.extend(w)
+            hz_i, hz_w = check_hazard_protocol(v, data, verse_data)
+            all_issues.extend(hz_i)
+            all_warnings.extend(hz_w)
 
-        # Print per-version/angle status
-        prefix = f"v{v} " if isinstance(v, int) else f"{v} "
-        v_issues = [x for x in all_issues if x.startswith(prefix)]
-        v_warnings = [x for x in all_warnings if x.startswith(prefix)]
-        if not v_issues and not v_warnings:
-            print(f"    OK")
-        else:
-            for issue in v_issues:
-                print(f"    [X] {issue.split(': ', 1)[-1] if ': ' in issue else issue}")
-            for warning in v_warnings:
-                print(f"    [!] {warning.split(': ', 1)[-1] if ': ' in warning else warning}")
+        # 8. Fidelity gate + certificate (verse layout only). v3: the LLM judgements were made at the
+        #    screen/review steps on EXACTLY this text; QA verifies the hashes and gates on them. Any edit
+        #    after review -> text_changed_after_screen -> no certificate.
+        if use_angles and has_locked_meaning:
+            fid = dict(data.get("fidelity") or {})
+            fid["lint"] = {"pass": not lint_i, "hits": lint_i + lint_w}
+            data["fidelity"] = fid
+            hazard = bool(hazard_entry_for(verse_data))
+            gate = compute_gate(data, hazard=hazard)
+            jd = data.get("judgements") or {}
+            if jd.get("textHash") and jd.get("textHash") != text_fields_hash(data):
+                gate["vetoReasons"].append("text_changed_after_review")
+                gate["gatePassed"] = False
+                gate["vetoed"] = True
+            prefix_ = f"{v} "
+            v_issue_count = len([x for x in all_issues if x.startswith(prefix_) or x.startswith(f"{v}:")])
+            data["fidelity"]["qaIssueCount"] = v_issue_count
+            adir = _angle_dir(chapter, verse_num, v)
+            cert_path = adir / "qa-certificate.json"
+            if gate["gatePassed"] and v_issue_count == 0:
+                checks = {"philology": "pass" if ((verse_data.get("literalTranslation") or {}).get("philology") or {}).get("verdict") == "pass" else "skip",
+                          "screen": "pass", "entailment": "pass", "fidelityJudge": "pass", "redTeam": "pass",
+                          "lint": "pass", "fieldLimits": "pass",
+                          "hazard": "pass" if hazard else "skip",
+                          "judgeQualified": "pass" if data["fidelity"].get("judgeQualified", True) else "skip"}
+                write_certificate(adir, data, checks)
+                certified.append(v)
+            else:
+                if cert_path.exists():
+                    cert_path.unlink()
+                if not gate["gatePassed"]:
+                    all_issues.append(f"{v}: FIDELITY GATE FAILED: {', '.join(gate['vetoReasons'])}")
+            with open(adir / "gita_verse.json", "w") as f:
+                json.dump(data, f, indent=2, ensure_ascii=False)
+                f.write("\n")
 
     # ── Cross-version checks ──
     print(f"\n  CROSS-VERSION:")
@@ -1278,10 +1154,31 @@ def main():
         print(f"  PASSED with {len(all_warnings)} warnings")
     else:
         print(f"  {len(all_issues)} issues, {len(all_warnings)} warnings")
+    if use_angles:
+        print(f"  CERTIFIED (render allowed): {', '.join(certified) if certified else 'none'}")
+        # Machine-readable report for the orchestrator's repair loop
+        per_angle = {}
+        for v in versions:
+            prefix_ = f"{v} " if isinstance(v, str) else f"v{v} "
+            per_angle[v] = {
+                "certified": v in certified,
+                "issues": [x[len(prefix_):] if x.startswith(prefix_) else x for x in all_issues if x.startswith(prefix_) or x.startswith(f"{v}:")],
+                "warnings": [x[len(prefix_):] if x.startswith(prefix_) else x for x in all_warnings if x.startswith(prefix_) or x.startswith(f"{v}:")],
+            }
+        report = {"verseRef": verse_data.get("_id"), "certified": certified, "angles": per_angle,
+                  "crossVersionIssues": [x for x in all_issues if not any(x.startswith(f"{v} ") or x.startswith(f"{v}:") for v in versions)],
+                  "at": date.today().isoformat()}
+        with open(today_dir / "qa-report.json", "w") as f:
+            json.dump(report, f, indent=2, ensure_ascii=False)
+        if has_locked_meaning and chapter is not None:
+            update_state(chapter, verse_num, "content_qa", "ok" if not all_issues else "fail",
+                         certified=certified)
     print(f"{'=' * 65}")
 
     if all_issues or (args.strict and all_warnings):
-        sys.exit(1)
+        if enforcing():
+            sys.exit(1)
+        print("  [FIDELITY shadow] issues found but not blocking (FIDELITY_MODE=shadow)")
 
 
 if __name__ == "__main__":

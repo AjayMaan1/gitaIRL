@@ -1,0 +1,85 @@
+flowchart TB
+  classDef exist fill:#e6f4ea,stroke:#2f855a,color:#111
+  classDef new fill:#e8f1fb,stroke:#2b6cb0,color:#111,stroke-width:2px
+  classDef store fill:#fdf6e3,stroke:#b7791f,color:#111
+  classDef guard fill:#fde8e8,stroke:#c53030,color:#111,stroke-width:2px
+
+  subgraph PB["PLAYBOOK (versioned, hash-addressed; the ONLY thing the learner may change)"]
+    direction LR
+    PBc[("playbook/current.json<br/>arm posteriors · pools & weights · writer guidance<br/>exemplar rules · persona weights/few-shots · slots")]:::store
+    PBh[("playbook/versions/*.json<br/>+ audit log")]:::store
+  end
+
+  subgraph PROD["PRODUCE — existing async DAG (scripts/flow), gates unchanged"]
+    direction LR
+    F[fetch]:::exist --> L[lock]:::exist --> S["strategy*<br/>(arm assignment per variant)"]:::exist --> G["generate*<br/>(writer + guidance + exemplars)"]:::exist --> SC[screen]:::exist --> R["review*<br/>(judge · red team · pairwise w/ few-shots)"]:::exist --> SE[select]:::exist --> QA[qa_content]:::exist --> AS["image_prompts* → visual_editor → assets"]:::exist --> QR[qa_render]:::exist --> C[commit]:::exist
+  end
+
+  subgraph PUB["PUBLISH (new DAG node)"]
+    P["publish<br/>verify certificate → upload (verse layout) → post-manifest.json"]:::new
+  end
+
+  subgraph OBS["OBSERVE (scheduled collectors, idempotent, append-only)"]
+    direction LR
+    CI["collect_insights<br/>@1h 24h 72h 7d 28d"]:::new
+    CC["collect_comments<br/>+ classifier"]:::new
+    CA["collect_account<br/>daily"]:::new
+    CQ["collect_qa<br/>flatten run artifacts"]:::new
+    CP["collect_peers<br/>business discovery · hashtags"]:::new
+  end
+
+  WH[("WAREHOUSE — DuckDB (single file)<br/>posts · manifests · metric_snapshots · comments<br/>qa_events · peer_posts · experiments · playbook_versions · insights")]:::store
+
+  subgraph LEARN["LEARN (weekly + nightly jobs)"]
+    direction LR
+    L1["L1 arm selection<br/>Thompson + admissibility"]:::new
+    L2["L2 ranker calibration<br/>pair concordance"]:::new
+    L3["L3 QA failure mining<br/>cost model · guidance · golden candidates"]:::new
+    L4["L4 exemplar memory<br/>embedding index of winners"]:::new
+  end
+
+  subgraph INS["INSIGHT"]
+    IA["analyst<br/>facts (SQL) → hypotheses (LLM, must cite query id) → proposals"]:::new
+    REP["reports/insights-YYYY-WW.md + .json<br/>owner digest"]:::store
+  end
+
+  subgraph EVO["EVOLVE"]
+    CH["challenger builder<br/>(class 0/1 changes)"]:::new
+    GT["offline gates<br/>schema · immutable keys · golden set · replay backtest"]:::guard
+    SH["shadow run<br/>champion + challenger generate; only champion posts"]:::new
+    CN["canary<br/>≤ 1 in 4 posts"]:::new
+    PR["promote / rollback"]:::new
+  end
+
+  GUARD["GUARD — immutable gate set · budgets · circuit breakers · publishing breaker · kill switch · audit log"]:::guard
+
+  PBc -.->|"read via RunContext (strategy, generate, review, image_prompts, captions)"| PROD
+  PROD -->|commit → publish| P
+  P -->|manifest| WH
+  P -->|media id| CI
+  P --> CC
+  CI --> WH
+  CC --> WH
+  CA --> WH
+  CQ --> WH
+  CP --> WH
+  PROD -->|run artifacts| CQ
+  WH --> L1
+  WH --> L2
+  WH --> L3
+  WH --> L4
+  L1 -->|class 0: posteriors| PBc
+  L2 -->|class 0: weights in bounds| PBc
+  L2 -->|class 1: persona few-shots| CH
+  L3 -->|class 1: writer guidance| CH
+  L3 -->|golden candidates| GT
+  L4 -->|exemplar index → generate| PROD
+  WH --> IA
+  IA --> REP
+  IA -->|proposals| CH
+  CH --> GT --> SH --> CN --> PR
+  PR -->|new champion| PBc
+  PR --> PBh
+  GUARD -.-> P
+  GUARD -.-> PR
+  GUARD -.-> L1

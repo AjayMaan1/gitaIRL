@@ -1,0 +1,282 @@
+{
+  "_comment": "Review Chain v3 registry. kind decides what a number means: gate -> thresholds (0-4 anchored scale), vote -> tier weight in lock consensus, rank -> pairwise weight, advisory/writer/adversarial -> no number. Gate roles must hold a passing qualification (reviewer-qualification.json) for their current promptHash or they cannot gate.",
+  "version": 3,
+  "scale": {
+    "min": 0,
+    "max": 4,
+    "anchors": "rubric-anchors.json"
+  },
+  "lock": {
+    "consensusThreshold": 2.0,
+    "tiers": {
+      "bhashya": 1.0,
+      "pravachana": 0.8,
+      "translation": 0.7,
+      "application": 0.0
+    },
+    "quotesForFullWeight": 2,
+    "anchorEntailment": {
+      "contradictedAllowed": 0,
+      "neutralAllowed": 0
+    }
+  },
+  "roles": {
+    "philologist": {
+      "stage": "lock",
+      "kind": "gate",
+      "model": "judge",
+      "blind": true,
+      "inputs": [
+        "sanskritLines",
+        "transliteration",
+        "sc:sankar",
+        "verseTranslations"
+      ],
+      "thresholds": {
+        "verdict": "pass"
+      },
+      "qualification": {
+        "required": true,
+        "metric": "rendering_fixtures",
+        "tpr": 0.9,
+        "fpr": 0.1
+      }
+    },
+    "scholar": {
+      "stage": "lock",
+      "kind": "vote",
+      "tier": "bhashya",
+      "sources": {
+        "bhashya": [
+          "sankar",
+          "ms",
+          "anand"
+        ],
+        "verse": [
+          "gambir",
+          "siva"
+        ],
+        "commentary": [
+          "siva"
+        ]
+      }
+    },
+    "devotee": {
+      "stage": "lock",
+      "kind": "vote",
+      "tier": "bhashya",
+      "sources": {
+        "bhashya": [
+          "raman",
+          "venkat"
+        ],
+        "verse": [
+          "adi",
+          "prabhu"
+        ],
+        "commentary": [
+          "prabhu"
+        ]
+      }
+    },
+    "pravachana": {
+      "stage": "lock",
+      "kind": "vote",
+      "tier": "pravachana",
+      "sources": {
+        "hindi": [
+          "tej",
+          "chinmay",
+          "rams"
+        ],
+        "verse": [
+          "gambir",
+          "siva"
+        ]
+      }
+    },
+    "contested": {
+      "stage": "lock",
+      "kind": "vote",
+      "tier": "bhashya",
+      "activation": "contested-verses.json",
+      "abstainIfNoQuote": true,
+      "sources": {
+        "bhashya": [
+          "madhav",
+          "jaya"
+        ],
+        "verse": [
+          "prabhu"
+        ],
+        "commentary": [
+          "prabhu"
+        ]
+      }
+    },
+    "agreement": {
+      "stage": "lock",
+      "kind": "judge",
+      "model": "judge",
+      "blind": true
+    },
+    "synthesizer": {
+      "stage": "lock",
+      "kind": "writer",
+      "modes": [
+        "consensus",
+        "conservative"
+      ]
+    },
+    "application": {
+      "stage": "lock",
+      "kind": "advisory",
+      "outputs": [
+        "tension",
+        "suggestedAngles"
+      ]
+    },
+    "writer": {
+      "stage": "generate",
+      "kind": "writer"
+    },
+    "entailment": {
+      "stage": "screen",
+      "kind": "gate",
+      "model": "judge",
+      "blind": true,
+      "rules": {
+        "contradictedAllowed": 0,
+        "neutralScripturalAllowedIn": {
+          "takeaway": 1
+        }
+      },
+      "qualification": {
+        "required": true,
+        "metric": "golden",
+        "tpr": 0.9,
+        "fpr": 0.1
+      }
+    },
+    "fidelity_judge": {
+      "stage": "review",
+      "kind": "gate",
+      "model": "judge",
+      "blind": true,
+      "criteria": [
+        "meaning_adherence",
+        "doctrinal_accuracy",
+        "context_fit",
+        "seeker_trust"
+      ],
+      "thresholds": {
+        "meaning_adherence": 3,
+        "doctrinal_accuracy": 3,
+        "context_fit": 2,
+        "seeker_trust": 3
+      },
+      "hazardThresholds": {
+        "meaning_adherence": 4,
+        "doctrinal_accuracy": 4,
+        "context_fit": 3,
+        "seeker_trust": 3
+      },
+      "qualification": {
+        "required": true,
+        "metric": "golden",
+        "tpr": 0.9,
+        "fpr": 0.1
+      }
+    },
+    "red_team": {
+      "stage": "review",
+      "kind": "adversarial",
+      "model": "judge",
+      "blind": true,
+      "rules": {
+        "acceptedHitVetoes": true,
+        "refutedHitsForContested": 2,
+        "contestedRankPenalty": 0.2
+      },
+      "qualification": {
+        "required": true,
+        "metric": "golden",
+        "tpr": 0.9
+      }
+    },
+    "cold_viewer": {
+      "stage": "rank",
+      "kind": "rank",
+      "weight": 0.5,
+      "bounds": [
+        0.3,
+        0.7
+      ],
+      "calibratable": true,
+      "persona": "A 28 year old with no Gita background who met this on the Explore page. Will they understand it and save it?"
+    },
+    "home_viewer": {
+      "stage": "rank",
+      "kind": "rank",
+      "weight": 0.5,
+      "bounds": [
+        0.3,
+        0.7
+      ],
+      "calibratable": true,
+      "persona": "Someone who grew up with the Gita at home. They notice a wrong term, a Bollywood-ised Krishna, a disrespectful tone, or cringe. Will they share it or wince?"
+    },
+    "visual_editor": {
+      "stage": "images",
+      "kind": "writer"
+    },
+    "angle_fit": {
+      "stage": "select",
+      "kind": "rank",
+      "model": "judge",
+      "blind": true,
+      "criteria": [
+        "verse_fit"
+      ],
+      "thresholds": {
+        "verse_fit": 2
+      },
+      "qualification": {
+        "required": false
+      },
+      "owns": "which eligible angles are produced (top K by verse_fit, rankScore breaks ties); hazard verses and conservative locks need verse_fit >= 3 outside the conservative angles"
+    }
+  },
+  "rank": {
+    "method": "pairwise_bradley_terry",
+    "minComparisons": "n_log_n",
+    "fallbackOrder": "lint_score"
+  },
+  "calibration": {
+    "minPosts": 30,
+    "learningRate": 0.15,
+    "dropBelowConcordance": 0.55,
+    "ranksOnly": true
+  },
+  "repair": {
+    "screenRounds": 2,
+    "judgeRounds": 1,
+    "afterJudge": 0,
+    "screenRepairableIssues": 2
+  },
+  "conservativeAngles": [
+    "Teaching/Devotion",
+    "Self-Awareness",
+    "Short-Form"
+  ],
+  "selection": {
+    "top": 2,
+    "_comment": "How many angles get images + render per verse. Default 2 (was 4)."
+  },
+  "models": {
+    "_comment": "Optional per-role model routing (scripts/llm.py role_model). null = backend default. Any routed role must re-qualify (qualify_reviewers.py). Example: \"extraction\": \"claude-haiku-4-5\".",
+    "extraction": null,
+    "angle_fit": null,
+    "pairwise": null
+  }
+}

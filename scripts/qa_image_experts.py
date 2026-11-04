@@ -222,8 +222,16 @@ def build_review_brief(
             "original_prompt_summary": p.get("prompt", "")[:400],
         })
 
+    try:
+        from iconography import rules_brief
+        icon_rules = rules_brief(speaker, int(chapter) if str(chapter).isdigit() else 0)
+    except Exception:  # noqa: BLE001
+        icon_rules = ""
+
     return {
         "verse": f"BG {chapter}.{verse}",
+        "iconographyRules": icon_rules,
+        "reviewInstruction": "Every image must be checked against iconographyRules; report ruleViolations per image. A violation fails the image (FIDELITY_MODE aware).",
         "chapter": chapter,
         "verseNum": verse,
         "speaker": speaker,

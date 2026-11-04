@@ -12,9 +12,12 @@ playwright>=1.40
 # Gemini watermark removal
 remove-ai-watermarks>=0.1
 
-# Angel One SmartAPI - Trading
-smartapi-python>=1.3
-pyotp>=2.8
-websocket-client>=1.5
-logzero>=1.7
-python-dotenv>=1.0
+
+# Fidelity gates (schema validation of LLM reviews, locks and certificates)
+jsonschema>=4.20
+
+# Autonomous loop: warehouse (scripts/warehouse), publish + collectors (scripts/publish, scripts/collect)
+duckdb>=0.10
+
+# Tests: python3 -m pytest tests  (uses tests/stub_claude.py; no network, no Claude CLI needed)
+pytest>=8.0

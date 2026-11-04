@@ -175,7 +175,8 @@ def select_hook_for_strategy(verse_data, strategy):
 def main():
     # Paths
     project_root = Path(__file__).parent.parent
-    verse_file = project_root / "output" / "latest_gita_verse.json"
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from output_paths import LATEST_VERSE_FILE as verse_file
 
     if not verse_file.exists():
         print(f"❌ Error: {verse_file} not found")
@@ -186,18 +187,69 @@ def main():
     with open(verse_file, "r", encoding="utf-8") as f:
         verse = json.load(f)
 
-    # Determine today's strategy
-    strategy = get_todays_strategy()
+    # v3 bound: 'reversal' never runs on hazard verses or conservative locks (the bandit must not learn to be
+    # provocative where provocation is the documented misreading). Computed FIRST so it applies to every
+    # selection path below (Playbook bandit or legacy rotation).
+    reversal_bound = False
+    try:
+        from lock_verse_meaning import hazard_entry
+        lock_status = (verse.get("lockedMeaning") or {}).get("status", "")
+        reversal_bound = bool(hazard_entry(verse.get("_id", ""))) or lock_status == "locked_conservative"
+    except Exception as e:  # noqa: BLE001
+        print(f"   [WARN] could not evaluate reversal bound: {e}")
+
+    # L1 (HLD §4.5): Playbook arm posteriors → Thompson sampling, PER VARIANT (audit B9: one tone per day gave
+    # no within-verse contrast). Falls back to the legacy rotation only if the Playbook cannot be loaded.
+    arm_assignments = {}
+    tone_assignments = []
+    try:
+        from playbook import load as load_playbook, FACTORS
+        from learn import arms as L1
+        import random as _random
+        pb = load_playbook()
+        verse_mode = verse.get("verseMode", "teaching")
+        rng = _random.Random(f"{verse.get('_id', '')}:{datetime.now().date().isoformat()}")
+        exclude = ("reversal",) if reversal_bound else ()
+        n_variants = 7
+        tone_draws = L1.assign_per_variant(pb, "tone", n_variants, verse_mode, rng, exclude=exclude)
+        tone_assignments = [a for a, _ in tone_draws]
+        strategy = tone_assignments[0]
+        arm_assignments["tone"] = {"arm": strategy, "propensity": tone_draws[0][1], "perVariant": tone_assignments}
+        for factor in ("hook_family", "cta_intent", "visual_style"):
+            arm, prop = L1.choose(pb, factor, verse_mode, rng)
+            arm_assignments[factor] = {"arm": arm, "propensity": prop}
+        verse["playbookVersion"] = pb.get("version")
+        verse["playbookHash"] = pb.get("hash")
+        mode_label = "playbook-thompson"
+    except Exception as e:  # noqa: BLE001
+        print(f"   [WARN] Playbook unavailable ({e}); using legacy rotation")
+        strategy = get_todays_strategy()
+        if strategy == "reversal" and reversal_bound:
+            strategy = "mirror"
+        mode_label = "rotation"
+    if reversal_bound and strategy == "reversal":
+        print("   [BOUND] reversal suspended for this verse (hazard verse or conservative lock) -> mirror")
+        strategy = "mirror"
+    if reversal_bound:
+        tone_assignments = [("mirror" if t == "reversal" else t) for t in tone_assignments]
     hook_text, visual_note = select_hook_for_strategy(verse, strategy)
 
-    # Determine preferred hook types from performance data
-    preferred_types = get_preferred_hook_types()
+    # Preferred hook types: the chosen hook_family arm's members first, then legacy retention data (if any)
+    HOOK_FAMILY_MEMBERS = {
+        "question": ["open_question", "cliffhanger"], "pattern": ["pattern_interrupt", "counterintuitive", "what_if_reframe"],
+        "scenario": ["micro_scenario", "emotional_timestamp", "confession"],
+        "authority": ["nobody_talks", "statistical_anchor", "direct_address"], "paradox": ["paradox"],
+    }
+    preferred_types = list(HOOK_FAMILY_MEMBERS.get((arm_assignments.get("hook_family") or {}).get("arm", ""), []))
+    preferred_types += [t for t in get_preferred_hook_types() if t not in preferred_types]
 
     # Update JSON with selected strategy and preferred types
     if hook_text:
         verse["hookQuestion"] = hook_text
     verse["activeStrategy"] = strategy
     verse["preferredHookTypes"] = preferred_types
+    verse["toneAssignments"] = tone_assignments or [strategy]
+    verse["armAssignments"] = arm_assignments
     if visual_note:
         verse["activeVisualNote"] = visual_note
 
@@ -208,9 +260,13 @@ def main():
     # Report
     verse_id = verse.get("_id", "Unknown")
     scores = _load_strategy_scores()
-    mode = "performance-driven" if scores else "rotation"
+    mode = mode_label if mode_label != "rotation" else ("performance-driven" if scores else "rotation")
     print(f"✅ Strategy Selected for {verse_id}")
     print(f"   Today's strategy: {strategy.upper()} ({mode})")
+    if tone_assignments:
+        print(f"   Per-variant tones: {', '.join(tone_assignments)}")
+    if arm_assignments:
+        print("   Arms: " + ", ".join(f"{f}={v['arm']} (p={v['propensity']})" for f, v in arm_assignments.items()))
     print(f"   NOTE: Strategy = tonal filter. Hook type (structural format)")
     print(f"         is determined per-variant by classify_hook_type.py")
     if verse.get("hookVariations"):

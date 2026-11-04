@@ -43,6 +43,20 @@ export const SlideConfigSchema = z.object({
   durationSeconds: z.number().optional(),
 });
 
+export const LiteralTranslationSchema = z.object({
+  text: z.string(),
+  author: z.string(),
+  sourceKey: z.string().optional(),
+  tradition: z.string().optional(),
+});
+
+export const VerseRefSchema = z.object({
+  id: z.string(),
+  unit: z.array(z.string()),
+  unitLabel: z.string(),
+  numberingScheme: z.string().optional(),
+});
+
 export const GitaVersePropsSchema = z.object({
   _id: z.string(),
   chapter: z.number(),
@@ -58,6 +72,11 @@ export const GitaVersePropsSchema = z.object({
   sanskritLines: z.array(z.string()),
   transliteration: z.string(),
   hindiMeaning: z.string(),
+  literalTranslation: LiteralTranslationSchema.optional(),
+  verseRef: VerseRefSchema.optional(),
+  speakerRole: z.enum(["teacher", "questioner", "narrator"]).optional(),
+  verseMode: z.string().optional(),
+  captionExpansion: z.string().optional(),
   overallSummary: z.string(),
   takeaway: z.string(),
   stanzas: z.array(StanzaSchema),

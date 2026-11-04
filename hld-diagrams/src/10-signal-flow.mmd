@@ -1,0 +1,67 @@
+flowchart LR
+  classDef src fill:#e6f4ea,stroke:#2f855a,color:#111
+  classDef tbl fill:#fdf6e3,stroke:#b7791f,color:#111
+  classDef use fill:#e8f1fb,stroke:#2b6cb0,color:#111
+  classDef planned fill:#f7f7f7,stroke:#999,color:#555,stroke-dasharray:5 5
+  classDef never fill:#fde8e8,stroke:#c53030,color:#111
+
+  subgraph SIG["SIGNALS (all collected as of Phase 0)"]
+    direction TB
+    s1["Reel stats @ fixed horizons<br/>views · reach · shares · saved · likes · comments ·<br/>avg_watch_time · total_watch_time"]:::src
+    s2["Comments + label<br/>praise · question · wrong_meaning · disrespect ·<br/>sectarian · spam · ai_slop"]:::src
+    s3["Own QA (per variant, per run)<br/>lint hits · entailment verdicts · judge 0-4 per criterion + driving quote ·<br/>red-team accepted/refuted hits · angle fit · repair rounds ·<br/>image-QA verdict per slide/provider · render-QA pass/fail"]:::src
+    s4["Creative choices (manifest)<br/>angle · tone · hookType/family · hookWords · structure · durationSec ·<br/>visualStyle · krishnaTradition · ctaIntent · hashtagSet · slot · pairOrder"]:::src
+    s5["Account baseline<br/>followers · reach (daily)"]:::src
+    s6["Peers (public metadata only)<br/>caption · likes · comments · timestamp → outlier flag → pattern"]:::src
+  end
+
+  subgraph WH["WAREHOUSE tables"]
+    direction TB
+    t1[(metric_snapshots)]:::tbl
+    t2[(comments)]:::tbl
+    t3[(qa_events · runs)]:::tbl
+    t4[(post_manifests · posts · pairs)]:::tbl
+    t5[(account_daily)]:::tbl
+    t6[(peer_posts)]:::tbl
+  end
+  s1 --> t1
+  s2 --> t2
+  s3 --> t3
+  s4 --> t4
+  s5 --> t5
+  s6 --> t6
+
+  subgraph DER["DERIVED (Phase 1 views)"]
+    direction TB
+    r["reward_72h = 0.40·z(shares/reach) + 0.25·z(saved/reach)<br/>+ 0.25·z(avg_watch/duration) + 0.10·z(follows/reach)<br/>z = vs rolling 28-post median/MAD (account-detrended)"]:::planned
+    adm["admissibility(arm) = 1 − veto∨repair rate<br/>over the arm's last 20 uses, per verse mode"]:::planned
+    trust["trust share = (wrong_meaning+disrespect+sectarian) / comments @24h"]:::planned
+    pw["pair winner = sign(reward_a − reward_b) for same-verse pairs"]:::planned
+  end
+  t1 --> r
+  t5 --> r
+  t4 --> r
+  t3 --> adm
+  t2 --> trust
+  t4 --> pw
+  t1 --> pw
+
+  subgraph CONS["CONSUMERS (Phase 1-2)"]
+    direction TB
+    c1["L1 Thompson sampler per factor<br/>tone · hook_family · cta_intent · visual_style · audio · slot<br/>→ strategy node: per-variant arm + propensity"]:::planned
+    c2["L2 ranker calibration<br/>persona concordance on pairs → persona weights [0.3,0.7]<br/>+ few-shot winner/loser pairs in PAIRWISE_TEMPLATE"]:::planned
+    c3["L3 QA mining<br/>recurring judge/red-team quotes → writerGuidance block;<br/>accepted hits → golden-set candidates (dual-model agreement)"]:::planned
+    c4["L4 exemplar memory<br/>top-decile hooks/daily-life (other verses, same angle)<br/>→ writer prompt as style references"]:::planned
+    c5["Breakers (guard)<br/>2× reward_24h < p10 · trust share > p90 → freeze & revert"]:::planned
+  end
+  r --> c1
+  adm --> c1
+  pw --> c2
+  t3 --> c3
+  r --> c4
+  t4 --> c4
+  r --> c5
+  trust --> c5
+  t6 -.->|"pattern hypotheses only, never text"| c3
+
+  X["NEVER consumed by any model or learner:<br/>gate prompts & thresholds · lint/glossary · hazard & contested lists ·<br/>certificate logic · raw engagement numbers inside an LLM prompt"]:::never

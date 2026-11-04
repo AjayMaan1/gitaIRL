@@ -1,0 +1,20 @@
+{
+  "_comment": "Phrases that signal drift from the Gita into New Age, prosperity, pop psychology or Abrahamic framing. 'hard' are failures in any viewer-facing field; 'soft' are warnings.",
+  "hard": [
+    "manifest", "manifesting", "manifestation",
+    "the universe has a plan", "the universe will", "the universe is", "trust the universe",
+    "law of attraction", "raise your vibration", "high vibration", "low vibration", "vibrational",
+    "karma is payback", "karma will get", "what goes around comes around", "instant karma",
+    "god's plan", "heaven and hell", "go to heaven", "burn in hell", "original sin",
+    "toxic people", "toxic person", "cut them off", "red flag", "narcissist", "gaslight",
+    "abundance mindset", "scarcity mindset", "money mindset", "hustle culture", "grind culture",
+    "your truth", "speak your truth", "live your truth",
+    "your brain is wired", "dopamine hit", "dopamine detox", "amygdala", "prefrontal cortex",
+    "krishna consciousness", "supreme personality of godhead"
+  ],
+  "soft": [
+    "energy", "vibe", "aura", "self love", "self care", "boundaries", "healing journey",
+    "inner child", "trauma response", "attachment style", "ego death", "spiritual bypass",
+    "religion", "sin", "soul mate", "destiny"
+  ]
+}

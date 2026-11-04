@@ -1,0 +1,38 @@
+sequenceDiagram
+  autonumber
+  participant T as Scheduler (timers)
+  participant D as Production DAG
+  participant PB as Playbook
+  participant L1 as L1 Arm Selector
+  participant P as publish node
+  participant IG as Instagram Graph API
+  participant WH as Warehouse
+  participant CO as Collectors
+
+  T->>D: 03:00 IST  daily_pipeline --auto --publish
+  D->>PB: load current playbook (hash → fingerprint)
+  D->>L1: request arm assignment (verse mode, hazard, pair plan)
+  L1-->>D: per-variant tone/hook family, CTA intent, visual style, audio, slots + propensities
+  D->>D: lock → generate(7) → screen → review → select(2) → qa_content → assets → qa_render
+  D->>D: commit (tracker)  — unchanged
+  D->>P: publish(angle A, slot 06:00), publish(angle B, slot 19:00)
+  P->>P: verify certificate, fidelity mode = enforce, gates qualified
+  alt any check fails
+    P-->>T: hold slot, alert (publishing breaker)
+  else ok
+    P->>IG: create container (REELS, caption, cover) → upload → poll → publish at slot
+    IG-->>P: media_id, permalink
+    P->>WH: post-manifest (media_id ↔ variant ↔ every choice ↔ playbook version ↔ experiment arms)
+  end
+  loop horizons 1h, 24h, 72h, 7d, 28d
+    T->>CO: collect_insights(media_id, horizon)
+    CO->>IG: GET /{media_id}/insights
+    CO->>WH: metric_snapshots (append-only)
+  end
+  T->>CO: collect_comments @24h, @72h
+  CO->>IG: GET /{media_id}/comments
+  CO->>CO: classify (praise · question · wrong_meaning · disrespect · sectarian · spam · ai_slop)
+  CO->>WH: comments + labels
+  T->>CO: collect_qa (after run)
+  CO->>WH: qa_events from text-variants / qa-report / image-qa / render-qa / run-history
+  Note over WH: 24h snapshot feeds the circuit breaker, 72h snapshot is the decision horizon

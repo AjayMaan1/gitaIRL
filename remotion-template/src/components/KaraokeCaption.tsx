@@ -20,6 +20,9 @@ interface KaraokeCaptionProps {
   pillPadding?: number;
   pillBorder?: string;
   customShadow?: string;
+  /** Small caps label rendered above the word flow (e.g. "In today's words") */
+  label?: string;
+  labelColor?: string;
 }
 
 export const KaraokeCaption: React.FC<KaraokeCaptionProps> = ({
@@ -40,6 +43,8 @@ export const KaraokeCaption: React.FC<KaraokeCaptionProps> = ({
   pillPadding,
   pillBorder,
   customShadow,
+  label,
+  labelColor,
 }) => {
   const frame = useCurrentFrame();
 
@@ -96,6 +101,22 @@ export const KaraokeCaption: React.FC<KaraokeCaptionProps> = ({
         opacity: sentenceOpacity,
       }}
     >
+      {label ? (
+        <div
+          style={{
+            textAlign: "center",
+            fontFamily: VIDEO_CONFIG.FONTS.heading,
+            fontSize: 26,
+            letterSpacing: "0.18em",
+            textTransform: "uppercase",
+            color: labelColor ?? "rgba(212, 175, 55, 0.85)",
+            marginBottom: 14,
+            textShadow: "0 1px 8px rgba(0, 0, 0, 0.6)",
+          }}
+        >
+          {label}
+        </div>
+      ) : null}
       <div
         style={{
           ...(showPill

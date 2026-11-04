@@ -109,7 +109,16 @@ export const VIDEO_CONFIG = {
     sanskritMaxLines: 4,
     sanskritMarginTop: 35,
     sanskritMarginHorizontal: 60,
-    // 5. Yoga type — golden italic
+    // 4b. Literal translation — credited, verbatim, warm white serif under the Devanagari
+    literalFontSize: 34,
+    literalLineHeight: 1.35,
+    literalMarginTop: 26,
+    literalMarginHorizontal: 90,
+    literalColor: "rgba(255, 248, 235, 0.92)",
+    literalCreditFontSize: 24,
+    literalCreditColor: "rgba(212, 175, 55, 0.8)",
+    summaryLabel: "In today's words",
+    // 5. Chapter name — golden italic (was yogaPath; chapter names are the correct labels)
     attributionFontSize: 32,
     attributionMarginTop: 10,
     // 6. English translation — white, regular weight, no pill, above IG UI zone

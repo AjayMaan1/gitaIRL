@@ -3,9 +3,18 @@
 Fetch today's Bhagavad Gita verse and produce enriched props JSON for Remotion.
 
 Usage:
-    python scripts/fetch_gita_verse.py                # fetch next sequential verse
-    python scripts/fetch_gita_verse.py --chapter 2 --verse 47  # fetch specific verse
+    python scripts/fetch_gita_verse.py                # fetch next sequential verse (advances tracker)
+    python scripts/fetch_gita_verse.py --chapter 2 --verse 47  # fetch specific verse (no tracker change)
+    python scripts/fetch_gita_verse.py --no-advance   # fetch next verse but leave tracker untouched (pipeline mode)
+    python scripts/fetch_gita_verse.py --commit-tracker --chapter 2 --verse 47  # advance tracker past this unit
     python scripts/fetch_gita_verse.py --dry-run       # show what would be fetched without writing
+
+Offline / tests: set GITA_DATASET_DIR to a directory containing
+    slok/bhagavadgita_chapter_{ch}_slok_{sl}.json
+
+Schema v2 (see DESIGN-FIDELITY-PHASE1.md): writes the base verse JSON to
+    output/{chapter}/{verse}/gita_verse.json   (scripture layer, identity, sources)
+    output/latest_gita_verse.json              (pointer copy)
 
 Data source: vedicscriptures/bhagavad-gita GitHub dataset
     Primary:  https://raw.githubusercontent.com/vedicscriptures/bhagavad-gita/main/slok/...
@@ -26,13 +35,25 @@ import urllib.request
 from datetime import date, datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from verse_context import (  # noqa: E402
+    SCHEMA_VERSION,
+    classify_speaker,
+    save_base,
+    source_hash,
+    split_sanskrit,
+    unit_for,
+    unit_last_verse,
+    update_state,
+    verse_id,
+)
+
 # --- Paths ---
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "scripts" / "data"
-OUTPUT_DIR = PROJECT_ROOT / "output"
-TRACKER_PATH = DATA_DIR / "verse-tracker.json"
+from output_paths import OUTPUT_DIR, LATEST_VERSE_FILE as LATEST_JSON_PATH  # noqa: E402
+TRACKER_PATH = Path(os.environ.get("GITA_TRACKER_PATH", DATA_DIR / "verse-tracker.json"))
 CHAPTER_META_PATH = DATA_DIR / "chapter-metadata.json"
-LATEST_JSON_PATH = OUTPUT_DIR / "latest_gita_verse.json"
 
 # --- API URLs ---
 GITHUB_SLOK_URL = (
@@ -44,37 +65,39 @@ GITHUB_CHAPTER_URL = (
     "/main/chapter/bhagavadgita_chapter_{ch}.json"
 )
 
-# --- Special date overrides (month, day) -> (chapter, verse, reason) ---
-SPECIAL_DATES = {
-    (1, 1):   (2, 47, "New Year — duty without attachment"),
-    (1, 14):  (8, 24, "Makar Sankranti — the bright path / Uttarayana"),
-    (1, 26):  (2, 47, "Republic Day — duty without attachment"),
-    (6, 21):  (6, 5,  "International Yoga Day — elevate yourself"),
-}
-# Gita Jayanti, Janmashtami, Dussehra, Diwali, Guru Purnima vary by year.
-# Add them here with fixed dates or handle via a calendar lookup.
+# --- Special date overrides come from scripts/data/special-dates.json (WP-A) ---
+SPECIAL_DATES_PATH = DATA_DIR / "special-dates.json"
 
-# --- Yoga path classification per chapter ---
-YOGA_PATHS = {
-    1: "Arjuna's Dilemma",
-    2: "Jnana Yoga",
-    3: "Karma Yoga",
-    4: "Jnana Yoga",
-    5: "Karma Yoga",
-    6: "Dhyana Yoga",
-    7: "Jnana Yoga",
-    8: "Bhakti Yoga",
-    9: "Bhakti Yoga",
-    10: "Bhakti Yoga",
-    11: "Bhakti Yoga",
-    12: "Bhakti Yoga",
-    13: "Jnana Yoga",
-    14: "Jnana Yoga",
-    15: "Jnana Yoga",
-    16: "Karma Yoga",
-    17: "Karma Yoga",
-    18: "Moksha / Synthesis",
-}
+
+def special_date_override(today: date):
+    """Return (chapter, verse, reason) for today, or None."""
+    if not SPECIAL_DATES_PATH.exists():
+        return None
+    with open(SPECIAL_DATES_PATH) as f:
+        data = json.load(f)
+    entry = data.get("dates", {}).get(today.isoformat()) or data.get("recurring", {}).get(today.strftime("%m-%d"))
+    if not entry:
+        return None
+    ch, vs = int(entry["verse"][2:].split(".")[0]), int(entry["verse"].split(".")[1])
+    return ch, vs, entry.get("reason", "")
+
+
+# --- Path tag per chapter (ṣaṭka: Karma 1–6, Bhakti 7–12, Jnana 13–18; Ch 6 keeps its own name) ---
+# Display labels always use the chapter's real name (chapterNameEnglish). This tag only feeds
+# hashtag sets and hook-type maps, which know "Karma Yoga" / "Bhakti Yoga" / "Jnana Yoga" / "Dhyana Yoga".
+def yoga_path_for(ch: int) -> str:
+    if ch == 1:
+        return "Arjuna's Dilemma"
+    if ch == 6:
+        return "Dhyana Yoga"
+    if ch <= 6:
+        return "Karma Yoga"
+    if ch <= 12:
+        return "Bhakti Yoga"
+    return "Jnana Yoga"
+
+
+YOGA_PATHS = {ch: yoga_path_for(ch) for ch in range(1, 19)}
 
 # --- Speaker map (Sanskrit -> English) ---
 SPEAKER_MAP = {
@@ -104,7 +127,21 @@ def is_verse_skipped(ch: int, vs: int) -> bool:
 
 
 def fetch_json(url: str, retries: int = 3) -> dict:
-    """Fetch JSON from a URL with exponential backoff retry."""
+    """Fetch JSON from a URL with exponential backoff retry.
+
+    If GITA_DATASET_DIR is set, the file is read from that local mirror instead
+    (offline runs, tests, and air-gapped review).
+    """
+    local_root = os.environ.get("GITA_DATASET_DIR")
+    if local_root:
+        rel = url.split("/main/", 1)[1] if "/main/" in url else url.rsplit("/", 1)[-1]
+        local = Path(local_root) / rel
+        if local.exists():
+            with open(local) as f:
+                return json.load(f)
+        if not os.environ.get("GITA_DATASET_QUIET"):
+            print(f"  [WARN] Local dataset file missing: {local}", file=sys.stderr)
+        return {}
     req = urllib.request.Request(url, headers={"User-Agent": "gita-daily-pipeline/1.0"})
     import time as _time
     for attempt in range(retries):
@@ -163,9 +200,9 @@ def get_next_verse(tracker: dict, chapters_meta: dict) -> tuple[int, int, bool]:
 
     # Check for special date override
     today = date.today()
-    key = (today.month, today.day)
-    if key in SPECIAL_DATES:
-        override_ch, override_vs, reason = SPECIAL_DATES[key]
+    override = special_date_override(today)
+    if override:
+        override_ch, override_vs, reason = override
         print(f"  [SPECIAL] {reason} — overriding to {override_ch}.{override_vs}")
         return override_ch, override_vs, False
 
@@ -195,142 +232,223 @@ def _increment_verse(tracker: dict, chapters_meta: dict) -> None:
         tracker["current_verse"] = vs + 1
 
 
-def advance_tracker(tracker: dict, chapters_meta: dict) -> None:
-    """Advance the tracker to the next non-skipped verse."""
-    ch = tracker["current_chapter"]
-    vs = tracker["current_verse"]
-    today = date.today().isoformat()
+REGISTRY_PATH = DATA_DIR / "source-registry.json"
 
-    # Record in history (keep last 30 entries)
-    tracker["history"].append({"date": today, "chapter": ch, "verse": vs})
-    tracker["history"] = tracker["history"][-30:]
-    tracker["last_run"] = today
 
-    # Advance one step
-    _increment_verse(tracker, chapters_meta)
+def load_registry() -> dict:
+    with open(REGISTRY_PATH) as f:
+        return json.load(f)
 
-    # Skip over narrative ranges
-    skipped_from = None
-    while is_verse_skipped(tracker["current_chapter"], tracker["current_verse"]):
-        if skipped_from is None:
-            skipped_from = (tracker["current_chapter"], tracker["current_verse"])
-        _increment_verse(tracker, chapters_meta)
 
-    if skipped_from is not None:
-        print(
-            f"  [SKIP] Skipped narrative verses from BG {skipped_from[0]}.{skipped_from[1]}"
-            f" to BG {tracker['current_chapter']}.{tracker['current_verse']}"
-        )
+def _strip_verse_prefix(text: str) -> str:
+    """Translators often prefix '2.47 ' or '।।2.47।।' to their text."""
+    text = re.sub(r"^\s*(?:।।|\|\|)?\s*\d{1,2}\.\d{1,3}\s*(?:।।|\|\|)?\s*[-–:]?\s*", "", text or "")
+    return text.strip()
 
+
+def extract_sources(verse_data: dict) -> dict:
+    """
+    Organise every dataset entry by KIND using scripts/data/source-registry.json.
+
+    verseTranslations   : 'et' of translator entries (what the verse says in English)
+    bhashyaTranslations : 'et' of acharya entries (English rendering of their commentary)
+    englishCommentaries : 'ec'
+    sanskritCommentaries: 'sc'
+    hindiTranslations   : 'ht'
+    hindiCommentaries   : 'hc'
+    """
+    reg = load_registry()
+    out = {
+        "verseTranslations": [],
+        "bhashyaTranslations": [],
+        "englishCommentaries": [],
+        "sanskritCommentaries": [],
+        "hindiTranslations": [],
+        "hindiCommentaries": [],
+    }
+    for key, val in verse_data.items():
+        if not isinstance(val, dict) or "author" not in val:
+            continue
+        meta = reg.get(key, {"author": val["author"], "tradition": "unknown", "kind": "commentary"})
+        entry_base = {"key": key, "author": meta.get("author", val["author"]), "tradition": meta.get("tradition", "unknown")}
+        if val.get("et"):
+            bucket = "bhashyaTranslations" if meta.get("kind") == "bhashya" else "verseTranslations"
+            out[bucket].append({**entry_base, "text": _strip_verse_prefix(val["et"])})
+        if val.get("ec"):
+            out["englishCommentaries"].append({**entry_base, "text": val["ec"].strip()})
+        if val.get("sc"):
+            out["sanskritCommentaries"].append({**entry_base, "text": val["sc"].strip()})
+        if val.get("ht"):
+            out["hindiTranslations"].append({**entry_base, "text": _strip_verse_prefix(val["ht"])})
+        if val.get("hc"):
+            out["hindiCommentaries"].append({**entry_base, "text": val["hc"].strip()})
+    return out
+
+
+def select_literal_translation(sources: dict) -> dict:
+    """Deterministic, credited, verbatim translation shown under the Devanagari."""
+    reg = load_registry()
+    priority = reg.get("literalTranslationPriority", ["gambir", "siva", "san", "adi", "purohit"])
+    by_key = {t["key"]: t for t in sources.get("verseTranslations", [])}
+    for key in priority:
+        t = by_key.get(key)
+        if t and t.get("text"):
+            return {"text": t["text"], "author": t["author"], "sourceKey": key, "tradition": t["tradition"]}
+    for t in sources.get("verseTranslations", []):
+        if t.get("text"):
+            return {"text": t["text"], "author": t["author"], "sourceKey": t["key"], "tradition": t["tradition"]}
+    return {"text": "", "author": "", "sourceKey": "", "tradition": ""}
+
+
+# ── Legacy views (kept so older scripts/Remotion props keep working) ──────────
 
 def extract_translations(verse_data: dict) -> dict:
-    """Extract key English translations from commentary fields."""
-    translations = {}
-    # English translations (et field)
-    for key, label in [
-        ("siva", "Swami Sivananda"),
-        ("prabhu", "Swami Prabhupada"),
-        ("purohit", "Shri Purohit Swami"),
-        ("san", "Dr. S. Sankaranarayan"),
-        ("adi", "Swami Adidevananda"),
-        ("gambir", "Swami Gambirananda"),
-        ("sankar", "Sri Shankaracharya"),
-        ("raman", "Sri Ramanuja"),
-        ("abhinav", "Sri Abhinavagupta"),
-    ]:
-        commentary = verse_data.get(key, {})
-        if commentary.get("et"):
-            translations[label] = commentary["et"].strip()
-    return translations
+    """Legacy flat {author: text} of verse translations (no bhashyas mixed in)."""
+    return {t["author"]: t["text"] for t in extract_sources(verse_data)["verseTranslations"]}
 
 
 def extract_commentaries(verse_data: dict) -> dict:
-    """Extract all available commentaries organized by type."""
-    commentaries = {
-        "english_translations": {},
-        "english_commentaries": {},
-        "hindi_translations": {},
-        "hindi_commentaries": {},
-        "sanskrit_commentaries": {},
+    """Legacy nested view. bhashya 'et' now lives under english_commentaries with a marker."""
+    src = extract_sources(verse_data)
+    return {
+        "english_translations": {t["author"]: t["text"] for t in src["verseTranslations"]},
+        "english_commentaries": {
+            **{t["author"]: t["text"] for t in src["englishCommentaries"]},
+            **{f"{t['author']} (bhashya)": t["text"] for t in src["bhashyaTranslations"]},
+        },
+        "hindi_translations": {t["author"]: t["text"] for t in src["hindiTranslations"]},
+        "hindi_commentaries": {t["author"]: t["text"] for t in src["hindiCommentaries"]},
+        "sanskrit_commentaries": {t["author"]: t["text"] for t in src["sanskritCommentaries"]},
     }
-
-    field_map = {
-        "et": "english_translations",
-        "ec": "english_commentaries",
-        "ht": "hindi_translations",
-        "hc": "hindi_commentaries",
-        "sc": "sanskrit_commentaries",
-    }
-
-    for key in verse_data:
-        val = verse_data[key]
-        if isinstance(val, dict) and "author" in val:
-            author = val["author"]
-            for field_key, category in field_map.items():
-                if val.get(field_key):
-                    commentaries[category][author] = val[field_key].strip()
-
-    return commentaries
 
 
 def _pick_hindi_meaning(commentaries: dict) -> str:
     """Pick the best Hindi translation from available commentaries."""
     hindi = commentaries.get("hindi_translations", {})
-    # Prefer concise translators in order
     for author in ["Swami Tejomayananda", "Swami Ramsukhdas", "Sri Shankaracharya"]:
         if author in hindi:
-            text = hindi[author].strip()
-            text = re.sub(r"^।।[\d.]+।।\s*", "", text)
-            return text
-    # Fallback to first available
+            return _strip_verse_prefix(hindi[author])
     if hindi:
-        text = next(iter(hindi.values())).strip()
-        text = re.sub(r"^।।[\d.]+।।\s*", "", text)
-        return text
+        return _strip_verse_prefix(next(iter(hindi.values())))
     return ""
 
 
-def build_props(verse_data: dict, chapter_data: dict, ch: int, vs: int) -> dict:
-    """Build the enriched props JSON for Remotion."""
-    today = date.today().isoformat()
-    speaker_sanskrit = verse_data.get("speaker", "")
-    speaker_english = SPEAKER_MAP.get(speaker_sanskrit, speaker_sanskrit)
+def fetch_verse_raw(ch: int, vs: int) -> dict:
+    return fetch_json(GITHUB_SLOK_URL.format(ch=ch, sl=vs))
 
-    # Parse Sanskrit lines from slok field
-    slok_text = verse_data.get("slok", "")
-    # Split on newlines, filter out empty and speaker attribution lines
-    raw_lines = [line.strip() for line in slok_text.split("\n") if line.strip()]
-    # Remove the "X uvaca |" attribution line if present
-    sanskrit_lines = [
-        line for line in raw_lines
-        if not line.endswith("उवाच |") and not line.endswith("उवाच।")
-    ]
-    # If filtering removed everything, keep all lines
+
+def build_context(ch: int, vs: int, chapters_meta: dict, span: int = 2) -> dict:
+    """Fetch ±span neighbouring verses (same chapter only) for interpretation context."""
+    max_vs = int(chapters_meta.get(str(ch), {}).get("verses_count", 999))
+    ctx = {"previous": [], "next": []}
+    for offset in range(-span, span + 1):
+        if offset == 0:
+            continue
+        n = vs + offset
+        if n < 1 or n > max_vs:
+            continue
+        raw = fetch_verse_raw(ch, n)
+        if not raw:
+            continue
+        _, lines = split_sanskrit(raw.get("slok", ""))
+        lit = select_literal_translation(extract_sources(raw))
+        item = {"id": verse_id(ch, n), "speaker": classify_speaker(raw.get("speaker", ""), verse_id(ch, n))["speaker"],
+                "sanskritLines": lines, "literalTranslation": lit.get("text", "")}
+        (ctx["previous"] if offset < 0 else ctx["next"]).append(item)
+    return ctx
+
+
+def build_props(verse_data: dict, chapter_data: dict, ch: int, vs: int,
+                chapters_meta: dict = None, unit_raw: dict = None, with_context: bool = True) -> dict:
+    """Build the schema-v2 base verse JSON (scripture layer + identity)."""
+    today = date.today().isoformat()
+    vid = verse_id(ch, vs)
+    speaker_sanskrit = verse_data.get("speaker", "")
+    spk = classify_speaker(speaker_sanskrit, vid)
+
+    attribution, sanskrit_lines = split_sanskrit(verse_data.get("slok", ""))
     if not sanskrit_lines:
-        sanskrit_lines = raw_lines
+        sanskrit_lines = [ln.strip() for ln in verse_data.get("slok", "").split("\n") if ln.strip()]
+
+    # Multi-verse unit: concatenate Sanskrit and literal translations of all members
+    unit = unit_for(vid)
+    unit_members = unit["unit"]
+    unit_raw = unit_raw or {}
+    unit_sanskrit = list(sanskrit_lines)
+    unit_literal_parts = []
+    sources = extract_sources(verse_data)
+    literal = select_literal_translation(sources)
+    if literal.get("text"):
+        unit_literal_parts.append(literal["text"])
+    for member in unit_members:
+        if member == vid:
+            continue
+        raw = unit_raw.get(member)
+        if not raw:
+            continue
+        _, m_lines = split_sanskrit(raw.get("slok", ""))
+        unit_sanskrit.extend(m_lines)
+        m_lit = select_literal_translation(extract_sources(raw))
+        if m_lit.get("text"):
+            unit_literal_parts.append(m_lit["text"])
+    if len(unit_members) > 1:
+        sanskrit_lines = unit_sanskrit
+        literal = dict(literal)
+        literal["text"] = " ".join(unit_literal_parts)
+        # Pool the sources of every unit member: the bhashya on 6.35 belongs to the 6.33–35 unit
+        for member in unit_members[1:]:
+            raw = unit_raw.get(member)
+            if not raw:
+                continue
+            m_src = extract_sources(raw)
+            for kind, entries in m_src.items():
+                existing = {e["key"]: e for e in sources[kind]}
+                for e in entries:
+                    if e["key"] in existing:
+                        existing[e["key"]]["text"] = f"{existing[e['key']]['text']}\n[{member}] {e['text']}"
+                    else:
+                        sources[kind].append({**e, "text": f"[{member}] {e['text']}"})
 
     translations = extract_translations(verse_data)
     commentaries = extract_commentaries(verse_data)
-
     yoga_path = YOGA_PATHS.get(ch, "")
 
     props = {
-        "_id": f"BG{ch}.{vs}",
+        "schemaVersion": SCHEMA_VERSION,
+        "_id": vid,
         "chapter": ch,
         "verse": vs,
+        "verseRef": {
+            "id": vid,
+            "unit": unit_members,
+            "unitLabel": unit["label"],
+            "numberingScheme": "vedicscriptures-701",
+            # Chapter 13 has 35 verses in this dataset (Arjuna's opening verse counted); Shankara,
+            # Gambhirananda and Sivananda editions number 34. Display: dataset number + "(13.27 in some editions)".
+            "altNumbering": ({"scheme": "34-verse editions", "label": f"13.{vs - 1}",
+                              "display": f"13.{vs} (13.{vs - 1} in some editions)"} if ch == 13 and vs >= 2 else None),
+        },
         "chapterName": chapter_data.get("name", ""),
         "chapterNameEnglish": chapter_data.get("translation", ""),
         "chapterMeaning": chapter_data.get("meaning_en", ""),
         "chapterSummary": chapter_data.get("summary_en", ""),
+        "shatka": "Karma (1–6)" if ch <= 6 else "Bhakti (7–12)" if ch <= 12 else "Jnana (13–18)",
         "yogaPath": yoga_path,
-        "speaker": speaker_english,
+        "speaker": spk["speaker"],
         "speakerSanskrit": speaker_sanskrit,
+        "speakerRole": spk["speakerRole"],
+        "verseMode": spk["verseMode"],
+        "answeredIn": spk["answeredIn"],
         "date": today,
         "sanskritLines": sanskrit_lines,
+        "attributionLine": attribution,
         "transliteration": verse_data.get("transliteration", ""),
         "hindiMeaning": _pick_hindi_meaning(commentaries),
+        "literalTranslation": literal,
+        "sources": sources,
+        "context": build_context(ch, vs, chapters_meta or {}) if with_context else {"previous": [], "next": []},
 
-        # --- Fields to be filled by /daily-verse skill ---
+        # --- Content fields, filled by generation ---
         "hookQuestion": "",
         "overallSummary": "",
         "takeaway": "",
@@ -338,98 +456,92 @@ def build_props(verse_data: dict, chapter_data: dict, ch: int, vs: int) -> dict:
         "applyToday": "",
         "applyTodayContext": "",
         "applyTodayEmphasis": "",
+        "captionExpansion": "",
         "stanzas": [
-            {
-                "id": "s1",
-                "label": "The Teaching",
-                "sanskritLines": sanskrit_lines,
-                "simplifiedEnglish": ""
-            }
+            {"id": "s1", "label": "The Teaching", "sanskritLines": sanskrit_lines, "simplifiedEnglish": ""}
         ],
         "structuralArc": None,
-        "imageSet": [
-            "library/krishna/charioteer-1.png",
-            "library/krishna/flute-sunset.png",
-            "library/scenes/kurukshetra-battlefield.png"
-        ],
+        "imageSet": [],
         "theme": "saffron",
-
-        # --- Reel flow (overridden by /daily-verse skill) ---
         "reelFlow": [
             {"type": "hook", "durationSeconds": 3},
-            {"type": "sanskrit", "durationSeconds": 3},
             {"type": "english"},
-            {"type": "dailyLife", "durationSeconds": 5},
             {"type": "applyToday", "durationSeconds": 4},
-            {"type": "outro", "durationSeconds": 3},
         ],
 
-        # --- Reference data ---
+        # --- Legacy reference views ---
         "translations": translations,
         "commentaries": commentaries,
         "commentaryHighlight": None,
-
-        # --- Raw API data for research ---
         "raw": {
             "slok": verse_data.get("slok", ""),
             "transliteration": verse_data.get("transliteration", ""),
             "speaker": speaker_sanskrit,
         },
+        "lockedMeaning": {},
+        "fidelity": {"state": "unlocked", "humanApproval": None},
     }
+    props["sourceHash"] = source_hash(props)
 
     # Default image set based on speaker — only include files that actually exist
     default_candidates = {
         "Sri Krishna": [
-            "library/krishna/charioteer-1.png",
-            "library/krishna/flute-sunset.png",
-            "library/scenes/kurukshetra-battlefield.png",
+            "library/krishna/krishna-arjuna-chariot-counsel-1.jpeg",
+            "library/krishna/serene-teacher-battlefield-1.jpeg",
+            "library/scenes/battlefield-1.jpeg",
         ],
         "Arjuna": [
-            "library/arjuna/warrior-bow-1.png",
-            "library/arjuna/conflicted-despair.png",
-            "library/scenes/kurukshetra-battlefield.png",
+            "library/arjuna/arjuna-contemplation-battlefield-1.jpeg",
+            "library/arjuna/arjuna-warrior-resolved-1.jpeg",
+            "library/scenes/battlefield-1.jpeg",
         ],
-        "Sanjaya": [
-            "library/sanjaya/sanjaya-narrating-1.png",
-            "library/sanjaya/sanjaya-narrating-2.png",
-            "library/scenes/kurukshetra-battlefield.png",
-        ],
-        "Dhritarashtra": [
-            "library/dhritarashtra/blind-king-1.png",
-            "library/dhritarashtra/blind-king-2.png",
-            "library/scenes/kurukshetra-battlefield.png",
-        ],
+        "Sanjaya": ["library/scenes/battlefield-1.jpeg", "library/scenes/temple-1.jpeg"],
+        "Dhritarashtra": ["library/scenes/battlefield-1.jpeg", "library/scenes/temple-1.jpeg"],
     }
-    candidates = default_candidates.get(speaker_english, default_candidates["Sri Krishna"])
+    candidates = default_candidates.get(spk["speaker"], default_candidates["Sri Krishna"])
     public_dir = PROJECT_ROOT / "remotion-template" / "public"
-    validated = [img for img in candidates if (public_dir / img).exists()]
-    if not validated:
-        # Fallback: find any image in the library
-        for folder in ["krishna", "arjuna", "scenes"]:
-            folder_path = PROJECT_ROOT / "library" / folder
-            if folder_path.exists():
-                images = list(folder_path.glob("*.png")) + list(folder_path.glob("*.jpg"))
-                if images:
-                    validated.append(f"library/{folder}/{images[0].name}")
-                    if len(validated) >= 3:
-                        break
+    validated = [img for img in candidates if (public_dir / img).exists() or (PROJECT_ROOT / img).exists()]
     props["imageSet"] = validated if validated else candidates
-
     return props
 
 
+def advance_tracker_past_unit(tracker: dict, chapters_meta: dict, ch: int, vs: int) -> None:
+    """Record (ch, vs) in history and move the tracker to the first non-skipped verse after its unit."""
+    today = date.today().isoformat()
+    tracker["history"].append({"date": today, "chapter": ch, "verse": vs})
+    tracker["history"] = tracker["history"][-30:]
+    tracker["last_run"] = today
+    last_ch, last_vs = unit_last_verse(verse_id(ch, vs))
+    tracker["current_chapter"], tracker["current_verse"] = last_ch, last_vs
+    _increment_verse(tracker, chapters_meta)
+    while is_verse_skipped(tracker["current_chapter"], tracker["current_verse"]):
+        _increment_verse(tracker, chapters_meta)
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Fetch today's Bhagavad Gita verse")
+    parser = argparse.ArgumentParser(description="Fetch a Bhagavad Gita verse into the schema-v2 base JSON")
     parser.add_argument("--chapter", type=int, help="Override: fetch specific chapter")
     parser.add_argument("--verse", type=int, help="Override: fetch specific verse")
     parser.add_argument("--dry-run", action="store_true", help="Show what would be fetched without writing")
+    parser.add_argument("--no-advance", action="store_true",
+                        help="Do not touch the tracker (pipeline mode; commit later with --commit-tracker)")
+    parser.add_argument("--commit-tracker", action="store_true",
+                        help="Only advance the tracker past the given --chapter/--verse unit, then exit")
+    parser.add_argument("--no-context", action="store_true", help="Skip fetching ±2 context verses")
     args = parser.parse_args()
 
-    # Load state
     tracker = load_tracker()
     chapters_meta = load_chapter_metadata()
 
-    # Determine which verse to fetch
+    if args.commit_tracker:
+        if not (args.chapter and args.verse):
+            print("[ERROR] --commit-tracker requires --chapter and --verse", file=sys.stderr)
+            sys.exit(2)
+        advance_tracker_past_unit(tracker, chapters_meta, args.chapter, args.verse)
+        save_tracker(tracker)
+        print(f"  Tracker committed: next verse is BG {tracker['current_chapter']}.{tracker['current_verse']}")
+        return
+
     should_advance = True
     if args.chapter and args.verse:
         ch, vs = args.chapter, args.verse
@@ -438,64 +550,69 @@ def main():
     else:
         ch, vs, should_advance = get_next_verse(tracker, chapters_meta)
         print(f"[FETCH] Today's verse: BG {ch}.{vs}")
+    if args.no_advance:
+        should_advance = False
+
+    # Units: always work on the first verse of the unit
+    unit = unit_for(verse_id(ch, vs))
+    if unit["unit"][0] != verse_id(ch, vs):
+        first = unit["unit"][0]
+        print(f"  [UNIT] BG {ch}.{vs} belongs to unit {unit['label']}; using {first} as the unit head")
+        ch, vs = int(first[2:].split(".")[0]), int(first.split(".")[1])
 
     if args.dry_run:
-        print(f"  Would fetch: chapter {ch}, verse {vs}")
+        print(f"  Would fetch: chapter {ch}, verse {vs} (unit {unit['label']})")
         print(f"  Chapter: {chapters_meta[str(ch)]['translation']}")
         return
 
-    # Fetch verse data from GitHub
-    print(f"  Fetching verse from GitHub...")
-    verse_url = GITHUB_SLOK_URL.format(ch=ch, sl=vs)
-    verse_data = fetch_json(verse_url)
+    print(f"  Fetching verse...")
+    verse_data = fetch_verse_raw(ch, vs)
     if not verse_data:
         print(f"  [ERROR] Could not fetch verse {ch}.{vs}", file=sys.stderr)
         sys.exit(1)
+    unit_raw = {}
+    for member in unit["unit"][1:]:
+        m_ch, m_vs = int(member[2:].split(".")[0]), int(member.split(".")[1])
+        raw = fetch_verse_raw(m_ch, m_vs)
+        if not raw:
+            print(f"  [ERROR] Could not fetch unit member {member}", file=sys.stderr)
+            sys.exit(1)
+        unit_raw[member] = raw
 
-    # Get chapter metadata
     chapter_data = chapters_meta.get(str(ch), {})
+    props = build_props(verse_data, chapter_data, ch, vs, chapters_meta, unit_raw, with_context=not args.no_context)
+    sd = special_date_override(date.today())
+    if sd and (sd[0], sd[1]) == (ch, vs) and not (args.chapter and args.verse):
+        props["specialDate"] = {"date": date.today().isoformat(), "reason": sd[2]}
 
-    # Build enriched props
-    props = build_props(verse_data, chapter_data, ch, vs)
-
-    # Create today's output directory
-    today_str = date.today().strftime("%Y-%m-%d")
-    today_dir = OUTPUT_DIR / today_str
-    today_dir.mkdir(parents=True, exist_ok=True)
-
-    # Write output files
+    # Write base JSON (schema v2) + pointer copy
+    base_path = save_base(ch, vs, props)
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     with open(LATEST_JSON_PATH, "w") as f:
         json.dump(props, f, ensure_ascii=False, indent=2)
         f.write("\n")
-    print(f"  Written: {LATEST_JSON_PATH}")
+    update_state(ch, vs, "fetch", "ok", sourceHash=props["sourceHash"])
+    print(f"  Written: {base_path}")
+    print(f"  Pointer: {LATEST_JSON_PATH}")
 
-    daily_path = today_dir / "gita_verse.json"
-    shutil.copy2(LATEST_JSON_PATH, daily_path)
-    print(f"  Copied:  {daily_path}")
-
-    # Advance tracker (only if this is a fresh sequential run)
     if should_advance:
-        advance_tracker(tracker, chapters_meta)
+        advance_tracker_past_unit(tracker, chapters_meta, ch, vs)
         save_tracker(tracker)
-        next_ch = tracker["current_chapter"]
-        next_vs = tracker["current_verse"]
-        print(f"  Tracker advanced: next verse is BG {next_ch}.{next_vs}")
+        print(f"  Tracker advanced: next verse is BG {tracker['current_chapter']}.{tracker['current_verse']}")
     else:
-        print(f"  Tracker not advanced (override or already ran today)")
+        print(f"  Tracker not advanced (override, --no-advance, or already ran today)")
 
-    # Summary
     print(f"\n{'='*60}")
-    print(f"  BG {ch}.{vs} — {chapter_data.get('translation', '')}")
-    print(f"  Speaker: {props['speaker']}")
-    print(f"  Yoga Path: {props['yogaPath']}")
-    print(f"  Sanskrit: {props['sanskritLines'][0][:60]}...")
-    translations = props["translations"]
-    if translations:
-        first_author = next(iter(translations))
-        first_trans = translations[first_author]
-        print(f"  {first_author}: {first_trans[:80]}...")
-    print(f"  Commentaries available: {sum(len(v) for v in props['commentaries'].values())}")
+    print(f"  {props['_id']} ({props['verseRef']['unitLabel']}) — {chapter_data.get('translation', '')}")
+    print(f"  Speaker: {props['speaker']} ({props['speakerRole']}, mode={props['verseMode']})")
+    print(f"  Literal: {props['literalTranslation']['author']}: {props['literalTranslation']['text'][:80]}...")
+    print(f"  Sanskrit: {props['sanskritLines'][0][:60] if props['sanskritLines'] else ''}...")
+    src = props["sources"]
+    print(f"  Sources: {len(src['verseTranslations'])} translations, {len(src['bhashyaTranslations'])} bhashyas, "
+          f"{len(src['englishCommentaries'])} English commentaries, {len(src['sanskritCommentaries'])} Sanskrit commentaries")
     print(f"{'='*60}")
+    # Machine-readable last line for the orchestrator
+    print(json.dumps({"verseRef": props["_id"], "chapter": ch, "verse": vs, "sourceHash": props["sourceHash"]}))
 
 
 if __name__ == "__main__":

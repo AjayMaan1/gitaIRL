@@ -1,0 +1,132 @@
+erDiagram
+  PLAYBOOK_VERSIONS ||--o{ POSTS : "produced under"
+  POSTS ||--|| POST_MANIFESTS : "has"
+  POSTS ||--o{ METRIC_SNAPSHOTS : "measured at horizons"
+  POSTS ||--o{ COMMENTS : "receives"
+  POSTS }o--o| PAIRS : "paired with"
+  POSTS }o--o{ EXPERIMENT_ASSIGNMENTS : "arm"
+  EXPERIMENTS ||--o{ EXPERIMENT_ASSIGNMENTS : "defines"
+  RUNS ||--o{ QA_EVENTS : "emits"
+  RUNS ||--o{ POSTS : "yields"
+  PEER_ACCOUNTS ||--o{ PEER_POSTS : "publishes"
+  INSIGHTS ||--o{ PROPOSALS : "spawns"
+  PROPOSALS }o--|| PLAYBOOK_VERSIONS : "becomes"
+
+  PLAYBOOK_VERSIONS {
+    string version PK
+    string hash
+    string state "proposed|gated|shadow|canary|champion|rolled_back|archived"
+    string parent_version
+    json diff
+    string evidence_ref
+    datetime promoted_at
+  }
+  POSTS {
+    string media_id PK
+    string platform
+    string verse_id
+    string variant_id
+    string playbook_version FK
+    string run_id FK
+    datetime posted_at
+    string slot
+    string permalink
+  }
+  POST_MANIFESTS {
+    string media_id PK
+    json choices "angle tone hookType structure durationSec visualStyle audio cta hashtagSet slot ..."
+    json qa "judgeScores repairRounds redTeam imageQa verseFit rankPct"
+    string certificate_hash
+    string text_hash
+  }
+  METRIC_SNAPSHOTS {
+    string media_id FK
+    string horizon "1h|24h|72h|7d|28d"
+    datetime collected_at
+    int views
+    int reach
+    int shares
+    int saved
+    int likes
+    int comments
+    float avg_watch_time
+    float total_watch_time
+  }
+  COMMENTS {
+    string comment_id PK
+    string media_id FK
+    string text
+    string label "praise|question|wrong_meaning|disrespect|sectarian|spam|ai_slop"
+    datetime ts
+  }
+  PAIRS {
+    string pair_id PK
+    string verse_id
+    string media_a FK
+    string media_b FK
+    string winner
+    float reward_delta
+  }
+  EXPERIMENTS {
+    string exp_id PK
+    string factor "tone|hook_family|cta|visual_style|audio|slot"
+    json arms
+    string status
+    datetime started_at
+  }
+  EXPERIMENT_ASSIGNMENTS {
+    string media_id FK
+    string exp_id FK
+    string arm
+    float propensity
+  }
+  RUNS {
+    string run_id PK
+    string verse_id
+    datetime at
+    json node_timings
+    json llm_by_role
+    string playbook_version
+  }
+  QA_EVENTS {
+    string run_id FK
+    string variant_id
+    string stage "lint|entailment|judge|red_team|angle_fit|image_qa|render_qa"
+    string outcome "pass|repair|reject|veto|accepted_hit|refuted_hit"
+    string criterion
+    string quote
+    json features "angle tone hookType verseMode hazard provider slide style"
+  }
+  PEER_ACCOUNTS {
+    string username PK
+    int followers
+    string niche
+  }
+  PEER_POSTS {
+    string peer_media_id PK
+    string username FK
+    string caption
+    string media_type
+    int like_count
+    int comments_count
+    datetime ts
+    bool outlier
+    json extracted_patterns
+  }
+  INSIGHTS {
+    string insight_id PK
+    string week
+    string claim
+    string evidence_query_id
+    float effect
+    float ci_low
+    float ci_high
+    int change_class
+  }
+  PROPOSALS {
+    string proposal_id PK
+    string insight_id FK
+    int change_class
+    json playbook_patch
+    string status
+  }

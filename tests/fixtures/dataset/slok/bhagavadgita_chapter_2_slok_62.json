@@ -1,0 +1,23 @@
+{
+ "_id": "BG2.62",
+ "chapter": 2,
+ "verse": 62,
+ "slok": "ध्यायतो विषयान्पुंसः सङ्गस्तेषूपजायते।\n\nसङ्गात्संजायते कामः कामात्क्रोधोऽभिजायते।।2.62।।",
+ "speaker": "श्रीभगवान्",
+ "transliteration": "dhyāyato viṣayānpuṁsaḥ saṅgasteṣūpajāyate, saṅgātsañjāyate kāmaḥ kāmātkrodho'bhijāyate",
+ "_fixture": "Offline test fixture in vedicscriptures format. Sanskrit is the verse text; English fields are fixture renderings for tests, not the original translators' words.",
+ "siva": {
+  "author": "Swami Sivananda",
+  "et": "2.62 When a man thinks of the objects, attachment to them arises; from attachment desire is born; from desire anger arises.",
+  "ec": "2.62 This verse and the next describe the ladder of fall."
+ },
+ "gambir": {
+  "author": "Swami Gambirananda",
+  "et": "2.62 In the case of a person who dwells on objects, there arises attachment for them. From attachment grows hankering, from hankering springs anger."
+ },
+ "sankar": {
+  "author": "Sri Shankaracharya",
+  "et": "2.62 Of a person who dwells on sense objects, thinking of them, attachment arises; from attachment desire; from desire, when obstructed, anger.",
+  "sc": "ध्यायतः विषयान् सङ्गः उपजायते।"
+ }
+}

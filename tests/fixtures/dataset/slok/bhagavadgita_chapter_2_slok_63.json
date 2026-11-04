@@ -1,0 +1,23 @@
+{
+ "_id": "BG2.63",
+ "chapter": 2,
+ "verse": 63,
+ "slok": "क्रोधाद्भवति संमोहः संमोहात्स्मृतिविभ्रमः।\n\nस्मृतिभ्रंशाद्बुद्धिनाशो बुद्धिनाशात्प्रणश्यति।।2.63।।",
+ "speaker": "श्रीभगवान्",
+ "transliteration": "krodhādbhavati sammohaḥ sammohātsmṛtivibhramaḥ, smṛtibhraṁśādbuddhināśo buddhināśātpraṇaśyati",
+ "_fixture": "Offline test fixture in vedicscriptures format. Sanskrit is the verse text; English fields are fixture renderings for tests, not the original translators' words.",
+ "siva": {
+  "author": "Swami Sivananda",
+  "et": "2.63 From anger comes delusion; from delusion the loss of memory; from loss of memory the destruction of discrimination; from the destruction of discrimination he perishes.",
+  "ec": "2.63 The fall is completed."
+ },
+ "gambir": {
+  "author": "Swami Gambirananda",
+  "et": "2.63 From anger follows delusion; from delusion, failure of memory; from failure of memory, the loss of understanding; from the loss of understanding, he perishes."
+ },
+ "sankar": {
+  "author": "Sri Shankaracharya",
+  "et": "2.63 From anger comes delusion, absence of discrimination between what should and should not be done; from that, loss of memory of the scriptural teaching; from that, destruction of the intellect; and thus he perishes.",
+  "sc": "क्रोधात् संमोहः।"
+ }
+}

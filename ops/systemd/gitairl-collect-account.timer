@@ -1,0 +1,10 @@
+[Unit]
+Description=Timer: account snapshot
+
+[Timer]
+OnCalendar=*-*-* 02:15:00
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=default.target
